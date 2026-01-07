@@ -1,6 +1,14 @@
 import { z } from 'zod';
 import { insertProjectSchema, insertPledgeSchema, insertCreatorVerificationSchema, projects, pledges, creatorVerifications } from './schema';
 
+// Extended project schema that accepts date strings from JSON
+const createProjectInputSchema = insertProjectSchema.extend({
+  deadline: z.preprocess(
+    (val) => (typeof val === "string" ? new Date(val) : val),
+    z.date()
+  ),
+});
+
 // ============================================
 // SHARED ERROR SCHEMAS
 // ============================================
@@ -47,7 +55,7 @@ export const api = {
     create: {
       method: 'POST' as const,
       path: '/api/projects',
-      input: insertProjectSchema,
+      input: createProjectInputSchema,
       responses: {
         201: z.custom<typeof projects.$inferSelect>(),
         400: errorSchemas.validation,
