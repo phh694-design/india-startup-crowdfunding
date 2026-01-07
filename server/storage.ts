@@ -159,7 +159,7 @@ export class DatabaseStorage implements IStorage {
     return result;
   }
 
-  async getPledgesForCreator(creatorId: string): Promise<(Pledge & { projectTitle: string; tierTitle: string; backerName?: string })[]> {
+  async getPledgesForCreator(creatorId: string): Promise<(Pledge & { projectTitle: string; tierTitle: string; backerName?: string | null })[]> {
     const result = await db
       .select({
         id: pledges.id,

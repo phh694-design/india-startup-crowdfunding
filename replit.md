@@ -65,6 +65,16 @@ Preferred communication style: Simple, everyday language.
 - **API**: GET /api/projects/:id/tiers returns reward tiers for a project
 - **Display**: Reward tiers shown on project detail pages with pledge amounts and estimated delivery dates
 
+### Reward Fulfillment Tracking
+- **Fields on pledges**: rewardStatus (pending/in_progress/delivered), statusNote (optional creator message)
+- **Backer Dashboard**: "My Rewards" tab shows all pledges with status badges and project info
+- **Creator Dashboard**: "Fulfillment" tab allows creators to update reward status via dropdown
+- **API**: 
+  - GET /api/me/pledges - Backer's pledges with project/tier details
+  - GET /api/creator/pledges - All pledges for creator's projects
+  - PATCH /api/creator/pledges/:pledgeId/status - Update reward status (creator-only)
+- **Authorization**: Creators can only update pledges for their own projects
+
 ### Build System
 - **Development**: tsx for running TypeScript directly, Vite dev server with HMR
 - **Production**: esbuild bundles server code, Vite builds client to dist/public
