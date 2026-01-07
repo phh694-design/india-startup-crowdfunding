@@ -371,3 +371,94 @@ export function useDeleteComment() {
     },
   });
 }
+
+// ============================================
+// PAYMENT HOOKS (Razorpay)
+// ============================================
+
+interface CreateOrderParams {
+  projectId: number;
+  rewardTierId: number;
+  amount: string;
+}
+
+interface OrderResponse {
+  orderId: string;
+  amount: number;
+  currency: string;
+  keyId: string;
+}
+
+interface VerifyPaymentParams {
+  razorpayOrderId: string;
+  razorpayPaymentId: string;
+  razorpaySignature: string;
+}
+
+export function useCreatePaymentOrder() {
+  const { toast } = useToast();
+
+  return useMutation({
+    mutationFn: async (params: CreateOrderParams): Promise<OrderResponse> => {
+      const res = await fetch(api.payments.createOrder.path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(params),
+        credentials: "include",
+      });
+
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.message || "Failed to create payment order");
+      }
+      return res.json();
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Payment Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+}
+
+export function useVerifyPayment() {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  return useMutation({
+    mutationFn: async (params: VerifyPaymentParams) => {
+      const res = await fetch(api.payments.verify.path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(params),
+        credentials: "include",
+      });
+
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.message || "Payment verification failed");
+      }
+      return res.json();
+    },
+    onSuccess: (data) => {
+      // Refresh all project-related queries
+      queryClient.invalidateQueries({ queryKey: [api.projects.list.path] });
+      queryClient.invalidateQueries({ queryKey: [api.projects.get.path] });
+      queryClient.invalidateQueries({ queryKey: ['/api/projects'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/me/pledges'] });
+      toast({
+        title: "Payment Successful!",
+        description: data.message || "Thank you for backing this project.",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Payment Failed",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+}

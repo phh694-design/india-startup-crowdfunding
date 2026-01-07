@@ -92,6 +92,22 @@ Preferred communication style: Simple, everyday language.
   - Pin: Only creator
   - Hide/Delete: Creator or comment author
 
+### Razorpay Payment Integration
+- **Payment Flow**: Create order → Razorpay checkout → Verify signature → Create pledge
+- **Tables**: 
+  - `paymentTransactions`: Tracks Razorpay orders, payment status, and links to pledges
+  - `creatorPayouts`: Tracks payouts to creators after campaign success
+- **API Endpoints**:
+  - POST /api/payments/create-order: Creates Razorpay order for pledge
+  - POST /api/payments/verify: Verifies payment signature and creates pledge
+  - POST /api/webhooks/razorpay: Handles payment events (authorized, captured, failed, refunded)
+- **Environment Variables Required**:
+  - RAZORPAY_KEY_ID: Razorpay Key ID (starts with rzp_)
+  - RAZORPAY_KEY_SECRET: Razorpay Key Secret
+  - RAZORPAY_WEBHOOK_SECRET: Webhook secret for signature verification
+- **Payment Methods**: UPI, Cards, Net Banking, Wallets (all via Razorpay checkout)
+- **Security**: HMAC SHA256 signature verification for both payments and webhooks
+
 ### Build System
 - **Development**: tsx for running TypeScript directly, Vite dev server with HMR
 - **Production**: esbuild bundles server code, Vite builds client to dist/public

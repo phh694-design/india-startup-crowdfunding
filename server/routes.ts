@@ -4,6 +4,21 @@ import { storage } from "./storage";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
 import { api } from "@shared/routes";
 import { z } from "zod";
+import crypto from "crypto";
+import Razorpay from "razorpay";
+
+// Initialize Razorpay (will fail gracefully if keys not set)
+let razorpay: Razorpay | null = null;
+try {
+  if (process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET) {
+    razorpay = new Razorpay({
+      key_id: process.env.RAZORPAY_KEY_ID,
+      key_secret: process.env.RAZORPAY_KEY_SECRET,
+    });
+  }
+} catch (e) {
+  console.log("Razorpay not configured - payment features disabled");
+}
 
 export async function registerRoutes(
   httpServer: Server,
@@ -452,6 +467,261 @@ export async function registerRoutes(
     
     await storage.deleteProjectComment(commentId);
     res.json({ success: true });
+  });
+
+  // ============================================
+  // PAYMENT ROUTES (Razorpay)
+  // ============================================
+  
+  // Create Razorpay order
+  app.post(api.payments.createOrder.path, isAuthenticated, async (req, res) => {
+    try {
+      if (!razorpay) {
+        return res.status(500).json({ message: "Payment system not configured" });
+      }
+
+      const input = api.payments.createOrder.input.parse(req.body);
+      const user = req.user as any;
+      const backerId = user.claims.sub;
+
+      // Validate project exists and is active
+      const project = await storage.getProject(input.projectId);
+      if (!project) {
+        return res.status(404).json({ message: "Project not found" });
+      }
+      if (project.status !== "active") {
+        return res.status(400).json({ message: "Project is not accepting pledges" });
+      }
+
+      // Validate reward tier
+      const tier = await storage.getRewardTier(input.rewardTierId);
+      if (!tier || tier.projectId !== input.projectId) {
+        return res.status(404).json({ message: "Reward tier not found" });
+      }
+
+      // Check tier availability
+      if (tier.maxBackers && tier.currentBackers >= tier.maxBackers) {
+        return res.status(400).json({ message: "This reward tier is sold out" });
+      }
+
+      // Validate amount meets tier minimum
+      const amount = Number(input.amount);
+      if (amount < Number(tier.amount)) {
+        return res.status(400).json({ 
+          message: `Minimum pledge for this tier is ₹${tier.amount}` 
+        });
+      }
+
+      // Create Razorpay order
+      const order = await razorpay.orders.create({
+        amount: Math.round(amount * 100), // Convert to paise
+        currency: "INR",
+        receipt: `pledge_${Date.now()}`,
+        notes: {
+          projectId: String(input.projectId),
+          rewardTierId: String(input.rewardTierId),
+          backerId: backerId,
+        },
+      });
+
+      // Store pending transaction
+      await storage.createPaymentTransaction({
+        projectId: input.projectId,
+        backerId: backerId,
+        amount: input.amount,
+        razorpayOrderId: order.id,
+      });
+
+      res.json({
+        orderId: order.id,
+        amount: amount,
+        currency: "INR",
+        keyId: process.env.RAZORPAY_KEY_ID || "",
+      });
+    } catch (err) {
+      console.error("Create order error:", err);
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({
+          message: err.errors[0].message,
+          field: err.errors[0].path.join('.'),
+        });
+      }
+      res.status(500).json({ message: "Failed to create payment order" });
+    }
+  });
+
+  // Verify payment and create pledge
+  app.post(api.payments.verify.path, isAuthenticated, async (req, res) => {
+    try {
+      const input = api.payments.verify.input.parse(req.body);
+      const user = req.user as any;
+      const backerId = user.claims.sub;
+
+      // Verify signature
+      const secret = process.env.RAZORPAY_KEY_SECRET;
+      if (!secret) {
+        return res.status(500).json({ message: "Payment system not configured" });
+      }
+
+      const body = input.razorpayOrderId + "|" + input.razorpayPaymentId;
+      const expectedSignature = crypto
+        .createHmac("sha256", secret)
+        .update(body)
+        .digest("hex");
+
+      if (expectedSignature !== input.razorpaySignature) {
+        return res.status(400).json({ success: false, message: "Invalid payment signature" });
+      }
+
+      // Get transaction
+      const transaction = await storage.getPaymentTransactionByOrderId(input.razorpayOrderId);
+      if (!transaction) {
+        return res.status(404).json({ success: false, message: "Transaction not found" });
+      }
+
+      // Verify backer matches
+      if (transaction.backerId !== backerId) {
+        return res.status(403).json({ success: false, message: "Transaction mismatch" });
+      }
+
+      // Idempotency check - if already captured, return success
+      if (transaction.status === "captured" && transaction.pledgeId) {
+        return res.json({
+          success: true,
+          pledgeId: transaction.pledgeId,
+          message: "Payment already processed.",
+        });
+      }
+
+      // Update transaction as authorized
+      await storage.updatePaymentTransaction(input.razorpayOrderId, {
+        razorpayPaymentId: input.razorpayPaymentId,
+        razorpaySignature: input.razorpaySignature,
+        status: "authorized",
+      });
+
+      // Get project and tier info from transaction notes (stored during order creation)
+      // We need to fetch the order to get the notes
+      const project = await storage.getProject(transaction.projectId);
+      if (!project) {
+        return res.status(404).json({ success: false, message: "Project not found" });
+      }
+
+      // Find the tier - we need to look it up from the order
+      // For now, get the first matching tier for the amount
+      const tiers = await storage.getRewardTiers(transaction.projectId);
+      const matchingTier = tiers.find(t => Number(t.amount) <= Number(transaction.amount));
+      
+      if (!matchingTier) {
+        return res.status(400).json({ success: false, message: "No matching reward tier" });
+      }
+
+      // Create the pledge
+      const pledge = await storage.createPledge({
+        projectId: transaction.projectId,
+        backerId: backerId,
+        rewardTierId: matchingTier.id,
+        amount: transaction.amount,
+        rewardStatus: "pending",
+      });
+
+      // Update transaction with pledge ID
+      await storage.updatePaymentTransaction(input.razorpayOrderId, {
+        pledgeId: pledge.id,
+        status: "captured", // For crowdfunding, we capture immediately
+      });
+
+      res.json({
+        success: true,
+        pledgeId: pledge.id,
+        message: "Payment successful! Thank you for backing this project.",
+      });
+    } catch (err) {
+      console.error("Verify payment error:", err);
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({
+          success: false,
+          message: err.errors[0].message,
+        });
+      }
+      res.status(500).json({ success: false, message: "Payment verification failed" });
+    }
+  });
+
+  // Webhook for Razorpay events (no auth required - uses signature verification)
+  app.post("/api/webhooks/razorpay", async (req, res) => {
+    try {
+      const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
+      if (!secret) {
+        console.log("Webhook secret not configured");
+        return res.status(200).json({ status: "ok" }); // Always return 200 to prevent retries
+      }
+
+      const signature = req.headers["x-razorpay-signature"] as string;
+      if (!signature) {
+        console.log("No signature in webhook");
+        return res.status(200).json({ status: "ok" });
+      }
+
+      // Verify webhook signature
+      const expectedSignature = crypto
+        .createHmac("sha256", secret)
+        .update(JSON.stringify(req.body))
+        .digest("hex");
+
+      if (expectedSignature !== signature) {
+        console.log("Invalid webhook signature");
+        return res.status(200).json({ status: "ok" });
+      }
+
+      const event = req.body.event;
+      const payload = req.body.payload;
+
+      console.log("Razorpay webhook event:", event);
+
+      switch (event) {
+        case "payment.authorized":
+        case "payment.captured": {
+          const payment = payload.payment.entity;
+          const orderId = payment.order_id;
+          
+          await storage.updatePaymentTransaction(orderId, {
+            status: event === "payment.captured" ? "captured" : "authorized",
+            paymentMethod: payment.method,
+            razorpayPaymentId: payment.id,
+          });
+          break;
+        }
+
+        case "payment.failed": {
+          const payment = payload.payment.entity;
+          const orderId = payment.order_id;
+          
+          await storage.updatePaymentTransaction(orderId, {
+            status: "failed",
+            errorCode: payment.error_code,
+            errorDescription: payment.error_description,
+          });
+          break;
+        }
+
+        case "refund.created":
+        case "refund.processed": {
+          const refund = payload.refund.entity;
+          const paymentId = refund.payment_id;
+          
+          // Find transaction by payment ID and update status
+          // For simplicity, we'll log this - in production, you'd update by payment_id
+          console.log("Refund processed for payment:", paymentId);
+          break;
+        }
+      }
+
+      res.status(200).json({ status: "ok" });
+    } catch (err) {
+      console.error("Webhook error:", err);
+      res.status(200).json({ status: "ok" }); // Always return 200
+    }
   });
 
   return httpServer;

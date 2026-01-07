@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { insertProjectSchema, insertPledgeSchema, insertCreatorVerificationSchema, insertRewardTierSchema, insertProjectUpdateSchema, insertProjectCommentSchema, updateRewardStatusSchema, projects, pledges, creatorVerifications, rewardTiers, projectUpdates, projectComments } from './schema';
+import { insertProjectSchema, insertPledgeSchema, insertCreatorVerificationSchema, insertRewardTierSchema, insertProjectUpdateSchema, insertProjectCommentSchema, updateRewardStatusSchema, createPaymentOrderSchema, verifyPaymentSchema, projects, pledges, creatorVerifications, rewardTiers, projectUpdates, projectComments, paymentTransactions } from './schema';
 
 // Validation constants
 export const PROJECT_VALIDATION = {
@@ -250,6 +250,40 @@ export const api = {
         401: errorSchemas.unauthorized,
         403: z.object({ message: z.string() }),
         404: errorSchemas.notFound,
+      },
+    },
+  },
+
+  // Payment APIs
+  payments: {
+    createOrder: {
+      method: 'POST' as const,
+      path: '/api/payments/create-order',
+      input: createPaymentOrderSchema,
+      responses: {
+        200: z.object({
+          orderId: z.string(),
+          amount: z.number(),
+          currency: z.string(),
+          keyId: z.string(),
+        }),
+        400: errorSchemas.validation,
+        401: errorSchemas.unauthorized,
+        404: errorSchemas.notFound,
+      },
+    },
+    verify: {
+      method: 'POST' as const,
+      path: '/api/payments/verify',
+      input: verifyPaymentSchema,
+      responses: {
+        200: z.object({
+          success: z.boolean(),
+          pledgeId: z.number().optional(),
+          message: z.string().optional(),
+        }),
+        400: errorSchemas.validation,
+        401: errorSchemas.unauthorized,
       },
     },
   },

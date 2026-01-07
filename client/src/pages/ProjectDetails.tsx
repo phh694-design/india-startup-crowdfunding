@@ -1,5 +1,5 @@
 import { useParams, Link } from "wouter";
-import { useProject, usePledgeProject, useProjectUpdates, useCreateProjectUpdate, useDeleteProjectUpdate, useProjectComments, useCreateComment, usePinComment, useHideComment, useDeleteComment } from "@/hooks/use-projects";
+import { useProject, useProjectUpdates, useCreateProjectUpdate, useDeleteProjectUpdate, useProjectComments, useCreateComment, usePinComment, useHideComment, useDeleteComment, useCreatePaymentOrder, useVerifyPayment } from "@/hooks/use-projects";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery } from "@tanstack/react-query";
 import { Navbar } from "@/components/Navbar";
@@ -27,16 +27,22 @@ import {
   DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
 import { Calendar, Tag, Share2, AlertCircle, CheckCircle2, ShieldCheck, ShieldAlert, Clock, Gift, MessageSquare, Megaphone, Pin, EyeOff, Trash2, MoreVertical, Send, Eye } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { format } from "date-fns";
 import type { RewardTier, ProjectComment, ProjectUpdate } from "@shared/schema";
+
+// Razorpay types
+declare global {
+  interface Window {
+    Razorpay: any;
+  }
+}
 
 export default function ProjectDetails() {
   const { id } = useParams();
   const projectId = Number(id);
   const { data: project, isLoading } = useProject(projectId);
   const { isAuthenticated, user } = useAuth();
-  const pledgeMutation = usePledgeProject();
   
   const { data: rewardTiers = [] } = useQuery<RewardTier[]>({
     queryKey: ['/api/projects', projectId, 'tiers'],
@@ -53,6 +59,11 @@ export default function ProjectDetails() {
   const hideCommentMutation = useHideComment();
   const deleteCommentMutation = useDeleteComment();
   
+  // Payment hooks
+  const createOrderMutation = useCreatePaymentOrder();
+  const verifyPaymentMutation = useVerifyPayment();
+  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+  
   const [pledgeAmount, setPledgeAmount] = useState("");
   const [selectedTierId, setSelectedTierId] = useState<number | null>(null);
   const [isPledgeDialogOpen, setIsPledgeDialogOpen] = useState(false);
@@ -64,6 +75,17 @@ export default function ProjectDetails() {
   
   const selectedTier = rewardTiers.find(t => t.id === selectedTierId);
   const isCreator = user?.id === project?.creatorId;
+
+  // Load Razorpay script
+  useEffect(() => {
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
+    document.body.appendChild(script);
+    return () => {
+      document.body.removeChild(script);
+    };
+  }, []);
 
   if (isLoading) {
     return (
@@ -110,18 +132,68 @@ export default function ProjectDetails() {
     }
   };
   
-  const handlePledge = () => {
+  const handlePledge = async () => {
     if (!pledgeAmount || isNaN(Number(pledgeAmount)) || !selectedTierId) return;
-    pledgeMutation.mutate(
-      { id: projectId, amount: pledgeAmount, rewardTierId: selectedTierId },
-      {
-        onSuccess: () => {
-          setIsPledgeDialogOpen(false);
-          setPledgeAmount("");
-          setSelectedTierId(null);
+    
+    setIsProcessingPayment(true);
+    
+    try {
+      // Step 1: Create Razorpay order
+      const orderData = await createOrderMutation.mutateAsync({
+        projectId,
+        rewardTierId: selectedTierId,
+        amount: pledgeAmount,
+      });
+
+      // Step 2: Open Razorpay checkout
+      const options = {
+        key: orderData.keyId,
+        amount: orderData.amount * 100, // Amount in paise
+        currency: orderData.currency,
+        name: "IndiaStart",
+        description: `Backing: ${project?.title}`,
+        order_id: orderData.orderId,
+        handler: async function (response: any) {
+          // Step 3: Verify payment on backend
+          try {
+            await verifyPaymentMutation.mutateAsync({
+              razorpayOrderId: response.razorpay_order_id,
+              razorpayPaymentId: response.razorpay_payment_id,
+              razorpaySignature: response.razorpay_signature,
+            });
+            
+            setIsPledgeDialogOpen(false);
+            setPledgeAmount("");
+            setSelectedTierId(null);
+          } catch (error) {
+            console.error("Payment verification failed:", error);
+          }
+          setIsProcessingPayment(false);
+        },
+        prefill: {
+          name: user?.firstName || "",
+          email: user?.email || "",
+        },
+        theme: {
+          color: "#4F46E5",
+        },
+        modal: {
+          ondismiss: function() {
+            setIsProcessingPayment(false);
+          }
         }
+      };
+
+      if (window.Razorpay) {
+        const rzp = new window.Razorpay(options);
+        rzp.open();
+      } else {
+        throw new Error("Payment system not loaded. Please refresh the page.");
       }
-    );
+    } catch (error) {
+      console.error("Payment error:", error);
+      setIsProcessingPayment(false);
+    }
   };
 
   return (
@@ -618,14 +690,14 @@ export default function ProjectDetails() {
                             className="w-full py-6 text-lg font-bold" 
                             onClick={handlePledge}
                             disabled={
-                              pledgeMutation.isPending || 
+                              isProcessingPayment || 
                               !pledgeAmount || 
                               !selectedTierId ||
                               (selectedTier && Number(pledgeAmount) < Number(selectedTier.amount))
                             }
                             data-testid="button-confirm-pledge"
                           >
-                            {pledgeMutation.isPending ? "Processing..." : `Pledge ₹${Number(pledgeAmount || 0).toLocaleString()}`}
+                            {isProcessingPayment ? "Processing..." : `Pledge ₹${Number(pledgeAmount || 0).toLocaleString()}`}
                           </Button>
                         </div>
                       )}
