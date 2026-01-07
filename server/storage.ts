@@ -1,9 +1,10 @@
 import { db } from "./db";
 import {
-  users, projects, pledges,
+  users, projects, pledges, creatorVerifications,
   type User, type InsertUser,
   type Project, type InsertProject,
   type Pledge, type InsertPledge,
+  type CreatorVerification, type InsertCreatorVerification,
   type CreateProjectRequest
 } from "@shared/schema";
 import { eq, like, desc, sql } from "drizzle-orm";
@@ -19,6 +20,11 @@ export interface IStorage {
   // Pledges
   createPledge(pledge: InsertPledge & { backerId: string }): Promise<Pledge>;
   getPledgesForProject(projectId: number): Promise<Pledge[]>;
+
+  // Creator Verification
+  getCreatorVerification(userId: string): Promise<CreatorVerification | undefined>;
+  createOrUpdateCreatorVerification(data: InsertCreatorVerification & { userId: string }): Promise<CreatorVerification>;
+  isCreatorVerified(userId: string): Promise<boolean>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -64,6 +70,38 @@ export class DatabaseStorage implements IStorage {
 
   async getPledgesForProject(projectId: number): Promise<Pledge[]> {
     return await db.select().from(pledges).where(eq(pledges.projectId, projectId));
+  }
+
+  async getCreatorVerification(userId: string): Promise<CreatorVerification | undefined> {
+    const [verification] = await db.select().from(creatorVerifications).where(eq(creatorVerifications.userId, userId));
+    return verification;
+  }
+
+  async createOrUpdateCreatorVerification(data: InsertCreatorVerification & { userId: string }): Promise<CreatorVerification> {
+    const existing = await this.getCreatorVerification(data.userId);
+    
+    if (existing) {
+      const [updated] = await db
+        .update(creatorVerifications)
+        .set({
+          ...data,
+          updatedAt: new Date(),
+        })
+        .where(eq(creatorVerifications.userId, data.userId))
+        .returning();
+      return updated;
+    }
+    
+    const [created] = await db.insert(creatorVerifications).values({
+      ...data,
+      isVerified: true, // Basic verification auto-approves
+    }).returning();
+    return created;
+  }
+
+  async isCreatorVerified(userId: string): Promise<boolean> {
+    const verification = await this.getCreatorVerification(userId);
+    return verification?.isVerified ?? false;
   }
 }
 

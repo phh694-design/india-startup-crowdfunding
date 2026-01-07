@@ -8,6 +8,7 @@ import Home from "@/pages/Home";
 import ProjectDetails from "@/pages/ProjectDetails";
 import CreateProject from "@/pages/CreateProject";
 import Dashboard from "@/pages/Dashboard";
+import Verification from "@/pages/Verification";
 
 function Router() {
   return (
@@ -16,6 +17,7 @@ function Router() {
       <Route path="/projects/:id" component={ProjectDetails} />
       <Route path="/create-project" component={CreateProject} />
       <Route path="/dashboard" component={Dashboard} />
+      <Route path="/verification" component={Verification} />
       <Route component={NotFound} />
     </Switch>
   );

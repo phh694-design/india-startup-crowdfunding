@@ -1,17 +1,19 @@
 import { Navbar } from "@/components/Navbar";
 import { useAuth } from "@/hooks/use-auth";
 import { useProjects } from "@/hooks/use-projects";
+import { useVerificationStatus } from "@/hooks/use-verification";
 import { ProjectCard } from "@/components/ProjectCard";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { PlusCircle, PackageOpen, HeartHandshake } from "lucide-react";
+import { PlusCircle, PackageOpen, HeartHandshake, ShieldCheck, ShieldAlert } from "lucide-react";
 import { Link } from "wouter";
 import { useEffect } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function Dashboard() {
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
+  const { data: verificationStatus, isLoading: verificationLoading } = useVerificationStatus();
   // In a real app, we'd have specific endpoints for "my projects" and "my pledges"
   // For MVP, we fetch all and filter client-side (not efficient for scale, but works for MVP)
   const { data: allProjects, isLoading: projectsLoading } = useProjects();
@@ -22,7 +24,7 @@ export default function Dashboard() {
     }
   }, [isAuthenticated, authLoading]);
 
-  if (authLoading || projectsLoading) {
+  if (authLoading || projectsLoading || verificationLoading) {
     return (
       <div className="min-h-screen bg-background">
         <Navbar />
@@ -39,22 +41,41 @@ export default function Dashboard() {
   
   // Mock backed projects (since we don't have the "my pledges" endpoint in this MVP scope yet)
   const backedProjects: any[] = []; 
+  
+  const isVerified = verificationStatus?.isVerified ?? false;
 
   return (
     <div className="min-h-screen bg-background font-body">
       <Navbar />
       
       <div className="container-custom py-12">
-        <div className="flex justify-between items-center mb-10">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-10">
           <div>
             <h1 className="text-3xl md:text-4xl font-display font-bold text-secondary">Dashboard</h1>
             <p className="text-muted-foreground mt-1">Manage your campaigns and track your support activity.</p>
           </div>
-          <Link href="/create-project">
-            <Button className="shadow-lg shadow-primary/20">
-              <PlusCircle className="mr-2 h-4 w-4" /> New Project
-            </Button>
-          </Link>
+          <div className="flex items-center gap-3 flex-wrap">
+            <Link href="/verification">
+              <Button variant="outline" className="gap-2" data-testid="button-verification-status">
+                {isVerified ? (
+                  <>
+                    <ShieldCheck className="h-4 w-4 text-green-600" />
+                    <span className="text-green-700 dark:text-green-400">Verified</span>
+                  </>
+                ) : (
+                  <>
+                    <ShieldAlert className="h-4 w-4 text-amber-600" />
+                    <span className="text-amber-700 dark:text-amber-400">Get Verified</span>
+                  </>
+                )}
+              </Button>
+            </Link>
+            <Link href="/create-project">
+              <Button className="shadow-lg shadow-primary/20" data-testid="button-new-project">
+                <PlusCircle className="mr-2 h-4 w-4" /> New Project
+              </Button>
+            </Link>
+          </div>
         </div>
 
         <Tabs defaultValue="created" className="space-y-8">

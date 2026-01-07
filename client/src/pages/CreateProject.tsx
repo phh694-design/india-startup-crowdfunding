@@ -1,18 +1,19 @@
 import { Navbar } from "@/components/Navbar";
 import { useCreateProject } from "@/hooks/use-projects";
 import { useAuth } from "@/hooks/use-auth";
+import { useVerificationStatus } from "@/hooks/use-verification";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { insertProjectSchema } from "@shared/schema";
-import { useLocation } from "wouter";
+import { useLocation, Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2, Rocket, UploadCloud } from "lucide-react";
+import { Loader2, Rocket, UploadCloud, ShieldAlert } from "lucide-react";
 import { useEffect } from "react";
 
 // Extend the schema for the form validation
@@ -26,6 +27,7 @@ type FormValues = z.infer<typeof formSchema>;
 
 export default function CreateProject() {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const { data: verificationStatus, isLoading: verificationLoading } = useVerificationStatus();
   const [, setLocation] = useLocation();
   const createMutation = useCreateProject();
 
@@ -56,13 +58,15 @@ export default function CreateProject() {
     });
   };
 
-  if (authLoading || !isAuthenticated) {
+  if (authLoading || verificationLoading || !isAuthenticated) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
       </div>
     );
   }
+
+  const isVerified = verificationStatus?.isVerified ?? false;
 
   return (
     <div className="min-h-screen bg-secondary/5 font-body pb-20">
@@ -73,6 +77,25 @@ export default function CreateProject() {
           <h1 className="text-4xl font-display font-bold text-secondary">Launch Your Project</h1>
           <p className="mt-2 text-muted-foreground">Share your creative idea and offer rewards to your supporters.</p>
         </div>
+
+        {!isVerified && (
+          <Card className="mb-6 border-amber-200 bg-amber-50 dark:bg-amber-950/20 dark:border-amber-800">
+            <CardContent className="flex flex-col sm:flex-row items-center gap-4 py-6">
+              <ShieldAlert className="h-10 w-10 text-amber-600 dark:text-amber-400 flex-shrink-0" />
+              <div className="text-center sm:text-left flex-1">
+                <p className="font-semibold text-amber-800 dark:text-amber-200">Verification Required</p>
+                <p className="text-sm text-amber-700 dark:text-amber-300 mt-1">
+                  You must complete basic creator verification before launching a project. This helps build trust with your supporters.
+                </p>
+              </div>
+              <Link href="/verification">
+                <Button className="whitespace-nowrap" data-testid="button-go-to-verification">
+                  Complete Verification
+                </Button>
+              </Link>
+            </CardContent>
+          </Card>
+        )}
 
         <Card className="border-border/50 shadow-xl bg-white/80 backdrop-blur-sm">
           <CardHeader className="border-b border-border/50 bg-secondary/5">
@@ -226,11 +249,13 @@ export default function CreateProject() {
                     type="submit" 
                     size="lg" 
                     className="w-full h-14 text-lg font-bold shadow-lg shadow-primary/25"
-                    disabled={createMutation.isPending}
+                    disabled={createMutation.isPending || !isVerified}
                     data-testid="button-launch-project"
                   >
                     {createMutation.isPending ? (
                       <><Loader2 className="mr-2 h-5 w-5 animate-spin" /> Launching...</>
+                    ) : !isVerified ? (
+                      "Complete Verification to Launch"
                     ) : (
                       "Launch Project"
                     )}

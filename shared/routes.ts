@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { insertProjectSchema, insertPledgeSchema, projects, pledges } from './schema';
+import { insertProjectSchema, insertPledgeSchema, insertCreatorVerificationSchema, projects, pledges, creatorVerifications } from './schema';
 
 // ============================================
 // SHARED ERROR SCHEMAS
@@ -66,6 +66,34 @@ export const api = {
       },
     },
   },
+  verification: {
+    get: {
+      method: 'GET' as const,
+      path: '/api/verification',
+      responses: {
+        200: z.custom<typeof creatorVerifications.$inferSelect>().nullable(),
+        401: errorSchemas.unauthorized,
+      },
+    },
+    create: {
+      method: 'POST' as const,
+      path: '/api/verification',
+      input: insertCreatorVerificationSchema,
+      responses: {
+        200: z.custom<typeof creatorVerifications.$inferSelect>(),
+        400: errorSchemas.validation,
+        401: errorSchemas.unauthorized,
+      },
+    },
+    status: {
+      method: 'GET' as const,
+      path: '/api/verification/status',
+      responses: {
+        200: z.object({ isVerified: z.boolean() }),
+        401: errorSchemas.unauthorized,
+      },
+    },
+  },
 };
 
 // ============================================
@@ -88,3 +116,4 @@ export function buildUrl(path: string, params?: Record<string, string | number>)
 // ============================================
 export type CreateProjectInput = z.infer<typeof api.projects.create.input>;
 export type PledgeInput = z.infer<typeof api.projects.pledge.input>;
+export type VerificationInput = z.infer<typeof api.verification.create.input>;

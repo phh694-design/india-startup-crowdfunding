@@ -30,6 +30,21 @@ export const pledges = pgTable("pledges", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Creator Verification (Basic KYC)
+export const creatorVerifications = pgTable("creator_verifications", {
+  id: serial("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => users.id).unique(),
+  legalName: text("legal_name").notNull(),
+  startupName: text("startup_name").notNull(),
+  city: text("city").notNull(),
+  state: text("state").notNull(),
+  linkedinUrl: text("linkedin_url").notNull(),
+  idType: text("id_type").notNull(), // PAN, Aadhaar, Passport
+  isVerified: boolean("is_verified").default(true).notNull(), // Basic verification auto-approves
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // === RELATIONS ===
 
 export const projectsRelations = relations(projects, ({ one, many }) => ({
@@ -51,6 +66,13 @@ export const pledgesRelations = relations(pledges, ({ one }) => ({
   }),
 }));
 
+export const creatorVerificationsRelations = relations(creatorVerifications, ({ one }) => ({
+  user: one(users, {
+    fields: [creatorVerifications.userId],
+    references: [users.id],
+  }),
+}));
+
 // === BASE SCHEMAS ===
 
 export const insertProjectSchema = createInsertSchema(projects).omit({ 
@@ -67,6 +89,14 @@ export const insertPledgeSchema = createInsertSchema(pledges).omit({
   backerId: true 
 });
 
+export const insertCreatorVerificationSchema = createInsertSchema(creatorVerifications).omit({
+  id: true,
+  userId: true,
+  isVerified: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
 // === EXPLICIT API CONTRACT TYPES ===
 
 export type Project = typeof projects.$inferSelect;
@@ -77,9 +107,13 @@ export type InsertPledge = z.infer<typeof insertPledgeSchema>;
 export type CreateProjectRequest = InsertProject;
 export type CreatePledgeRequest = InsertPledge;
 
+export type CreatorVerification = typeof creatorVerifications.$inferSelect;
+export type InsertCreatorVerification = z.infer<typeof insertCreatorVerificationSchema>;
+
 export type ProjectResponse = Project & { 
   creatorName?: string; 
-  creatorImage?: string; 
+  creatorImage?: string;
+  creatorVerified?: boolean;
 };
 
 export type ProjectListResponse = ProjectResponse[];

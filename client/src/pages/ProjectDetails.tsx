@@ -16,7 +16,7 @@ import {
   DialogTrigger,
   DialogDescription
 } from "@/components/ui/dialog";
-import { Calendar, Tag, Share2, AlertCircle, CheckCircle2 } from "lucide-react";
+import { Calendar, Tag, Share2, AlertCircle, CheckCircle2, ShieldCheck, ShieldAlert } from "lucide-react";
 import { useState } from "react";
 import { format } from "date-fns";
 
@@ -138,10 +138,21 @@ export default function ProjectDetails() {
                     {project.creatorName?.charAt(0) || "C"}
                   </AvatarFallback>
                 </Avatar>
-                <div>
+                <div className="flex-1">
                   <p className="text-xs text-muted-foreground uppercase tracking-wider font-bold">Created by</p>
                   <p className="font-bold text-secondary">{project.creatorName || "Anonymous Creator"}</p>
                 </div>
+                {(project as any).creatorVerified ? (
+                  <div className="flex items-center gap-1 px-2 py-1 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300 rounded-full text-xs font-semibold" data-testid="badge-verified">
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    <span>Verified</span>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1 px-2 py-1 bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 rounded-full text-xs font-semibold" data-testid="badge-unverified">
+                    <ShieldAlert className="h-3.5 w-3.5" />
+                    <span>Unverified</span>
+                  </div>
+                )}
               </div>
 
               {/* Funding Progress Card */}

@@ -40,6 +40,14 @@ Preferred communication style: Simple, everyday language.
 3. **Storage Abstraction**: Database operations are abstracted through IStorage interface in server/storage.ts
 4. **Component-Based UI**: shadcn/ui components in client/src/components/ui/ provide consistent, accessible UI primitives
 
+### Creator Verification (Basic KYC)
+- **Table**: `creatorVerifications` stores basic creator identity info
+- **Fields**: legalName, startupName, city, state (India), linkedinUrl, idType (PAN/Aadhaar/Passport)
+- **Flow**: Creators must complete verification before launching projects
+- **Badge**: "Verified (Basic)" or "Unverified" badge shown on project pages
+- **API**: GET/POST /api/verification, GET /api/verification/status
+- **Note**: This is basic verification only - no document upload at this stage. For payouts above ₹50,000, additional KYC may be required per RBI guidelines
+
 ### Build System
 - **Development**: tsx for running TypeScript directly, Vite dev server with HMR
 - **Production**: esbuild bundles server code, Vite builds client to dist/public

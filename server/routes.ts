@@ -18,7 +18,16 @@ export async function registerRoutes(
     const category = req.query.category as string | undefined;
     const search = req.query.search as string | undefined;
     const projects = await storage.getProjects(category, search);
-    res.json(projects);
+    
+    // Add creator verification status to each project
+    const projectsWithVerification = await Promise.all(
+      projects.map(async (project) => {
+        const isVerified = await storage.isCreatorVerified(project.creatorId);
+        return { ...project, creatorVerified: isVerified };
+      })
+    );
+    
+    res.json(projectsWithVerification);
   });
 
   app.get(api.projects.get.path, async (req, res) => {
@@ -26,7 +35,9 @@ export async function registerRoutes(
     if (!project) {
       return res.status(404).json({ message: "Project not found" });
     }
-    res.json(project);
+    // Add creator verification status
+    const isVerified = await storage.isCreatorVerified(project.creatorId);
+    res.json({ ...project, creatorVerified: isVerified });
   });
 
   app.post(api.projects.create.path, isAuthenticated, async (req, res) => {
@@ -34,6 +45,15 @@ export async function registerRoutes(
       const input = api.projects.create.input.parse(req.body);
       const user = req.user as any;
       const creatorId = user.claims.sub; // From Replit Auth
+      
+      // Check if creator is verified
+      const isVerified = await storage.isCreatorVerified(creatorId);
+      if (!isVerified) {
+        return res.status(403).json({
+          message: "You must complete creator verification before launching a project.",
+          field: "verification",
+        });
+      }
       
       const project = await storage.createProject({
         ...input,
@@ -80,6 +100,47 @@ export async function registerRoutes(
       }
       throw err;
     }
+  });
+
+  // ============================================
+  // CREATOR VERIFICATION API
+  // ============================================
+  
+  app.get(api.verification.get.path, isAuthenticated, async (req, res) => {
+    const user = req.user as any;
+    const userId = user.claims.sub;
+    const verification = await storage.getCreatorVerification(userId);
+    res.json(verification || null);
+  });
+
+  app.post(api.verification.create.path, isAuthenticated, async (req, res) => {
+    try {
+      const input = api.verification.create.input.parse(req.body);
+      const user = req.user as any;
+      const userId = user.claims.sub;
+      
+      const verification = await storage.createOrUpdateCreatorVerification({
+        ...input,
+        userId,
+      });
+      
+      res.json(verification);
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({
+          message: err.errors[0].message,
+          field: err.errors[0].path.join('.'),
+        });
+      }
+      throw err;
+    }
+  });
+
+  app.get(api.verification.status.path, isAuthenticated, async (req, res) => {
+    const user = req.user as any;
+    const userId = user.claims.sub;
+    const isVerified = await storage.isCreatorVerified(userId);
+    res.json({ isVerified });
   });
 
   return httpServer;

@@ -1,12 +1,11 @@
 import { Link } from "wouter";
-import { type Project } from "@shared/schema";
+import { type ProjectResponse } from "@shared/schema";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { CalendarClock, MapPin, IndianRupee } from "lucide-react";
-import { formatDistanceToNow } from "date-fns";
+import { CalendarClock, IndianRupee, ShieldCheck } from "lucide-react";
 
 interface ProjectCardProps {
-  project: Project;
+  project: ProjectResponse;
 }
 
 export function ProjectCard({ project }: ProjectCardProps) {
@@ -23,10 +22,15 @@ export function ProjectCard({ project }: ProjectCardProps) {
               alt={project.title}
               className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
             />
-            <div className="absolute top-3 left-3">
+            <div className="absolute top-3 left-3 flex items-center gap-2">
               <span className="px-3 py-1 text-xs font-bold uppercase tracking-wider bg-white/90 backdrop-blur text-secondary rounded-full shadow-sm">
                 {project.category}
               </span>
+              {project.creatorVerified && (
+                <span className="flex items-center gap-1 px-2 py-1 text-xs font-semibold bg-green-500/90 backdrop-blur text-white rounded-full shadow-sm">
+                  <ShieldCheck className="w-3 h-3" />
+                </span>
+              )}
             </div>
           </div>
 
@@ -46,7 +50,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
                   <span className="text-primary">{percentFunded}% funded</span>
                   <span className="text-muted-foreground">₹{Number(project.currentAmount).toLocaleString()}</span>
                 </div>
-                <Progress value={percentFunded} className="h-2 bg-secondary/10" indicatorClassName="bg-primary" />
+                <Progress value={percentFunded} className="h-2 bg-secondary/10" />
               </div>
             </div>
           </CardContent>
