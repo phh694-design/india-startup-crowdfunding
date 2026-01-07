@@ -1,0 +1,69 @@
+# IndiaStart - Crowdfunding Platform
+
+## Overview
+
+IndiaStart is a reward-based crowdfunding platform tailored for Indian creators, startups, and social causes. Users can discover and back projects across categories like Tech, Film, Art, Social, and Games. Creators can launch campaigns with funding goals, deadlines, and receive pledges from backers.
+
+The application follows a full-stack TypeScript architecture with a React frontend, Express backend, and PostgreSQL database. It uses Replit Auth for user authentication and implements a clean API contract pattern for type-safe communication between client and server.
+
+## User Preferences
+
+Preferred communication style: Simple, everyday language.
+
+## System Architecture
+
+### Frontend Architecture
+- **Framework**: React 18 with TypeScript
+- **Routing**: Wouter (lightweight client-side routing)
+- **State Management**: TanStack React Query for server state caching and synchronization
+- **Styling**: Tailwind CSS with shadcn/ui component library (New York style variant)
+- **Animations**: Framer Motion for page transitions and UI animations
+- **Forms**: React Hook Form with Zod validation via @hookform/resolvers
+- **Build Tool**: Vite with path aliases (@/ for client/src, @shared/ for shared)
+
+### Backend Architecture
+- **Framework**: Express.js with TypeScript
+- **HTTP Server**: Node.js http module wrapping Express
+- **API Pattern**: RESTful endpoints defined in shared/routes.ts with Zod schemas for type-safe contracts
+- **Session Management**: express-session with connect-pg-simple for PostgreSQL-backed sessions
+- **Authentication**: Replit Auth (OpenID Connect) with Passport.js integration
+
+### Data Storage
+- **Database**: PostgreSQL
+- **ORM**: Drizzle ORM with drizzle-zod for schema-to-validation integration
+- **Schema Location**: shared/schema.ts (tables) and shared/models/auth.ts (auth tables)
+- **Migrations**: Drizzle Kit with `db:push` command
+
+### Key Design Patterns
+1. **Shared API Contract**: The shared/routes.ts file defines all API endpoints with their input/output Zod schemas, enabling type safety across the stack
+2. **Modular Auth Integration**: Replit Auth is isolated in server/replit_integrations/auth/ with separate files for setup, routes, and storage
+3. **Storage Abstraction**: Database operations are abstracted through IStorage interface in server/storage.ts
+4. **Component-Based UI**: shadcn/ui components in client/src/components/ui/ provide consistent, accessible UI primitives
+
+### Build System
+- **Development**: tsx for running TypeScript directly, Vite dev server with HMR
+- **Production**: esbuild bundles server code, Vite builds client to dist/public
+
+## External Dependencies
+
+### Database
+- **PostgreSQL**: Primary data store, connection via DATABASE_URL environment variable
+- **connect-pg-simple**: Session storage in PostgreSQL sessions table
+
+### Authentication
+- **Replit Auth**: OpenID Connect provider (ISSUER_URL defaults to https://replit.com/oidc)
+- **Required Environment Variables**: 
+  - DATABASE_URL (PostgreSQL connection string)
+  - SESSION_SECRET (for session encryption)
+  - REPL_ID (provided by Replit environment)
+
+### Third-Party Libraries
+- **Passport.js**: Authentication middleware with OpenID Connect strategy
+- **openid-client**: OpenID Connect client for token management
+- **memoizee**: Caching OIDC configuration discovery
+
+### UI/UX Dependencies
+- **Radix UI**: Headless component primitives (dialogs, dropdowns, tooltips, etc.)
+- **Lucide React**: Icon library
+- **date-fns**: Date formatting and manipulation
+- **embla-carousel-react**: Carousel functionality
