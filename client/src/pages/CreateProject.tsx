@@ -71,7 +71,7 @@ export default function CreateProject() {
       <div className="container-custom max-w-3xl pt-12">
         <div className="mb-8 text-center">
           <h1 className="text-4xl font-display font-bold text-secondary">Launch Your Project</h1>
-          <p className="mt-2 text-muted-foreground">Share your creative idea with the world and get funded.</p>
+          <p className="mt-2 text-muted-foreground">Share your creative idea and offer rewards to your supporters.</p>
         </div>
 
         <Card className="border-border/50 shadow-xl bg-white/80 backdrop-blur-sm">
@@ -80,7 +80,7 @@ export default function CreateProject() {
               <Rocket className="w-5 h-5 text-primary" /> Project Details
             </CardTitle>
             <CardDescription>
-              Fill in the details carefully. A great story attracts more backers.
+              Fill in the details carefully. A compelling story attracts more supporters.
             </CardDescription>
           </CardHeader>
           <CardContent className="p-8">
@@ -211,12 +211,23 @@ export default function CreateProject() {
                   )}
                 />
 
+                {/* Creator Agreement */}
+                <div className="bg-amber-50 dark:bg-amber-950/30 p-4 rounded-lg border border-amber-200/50 dark:border-amber-800/30">
+                  <p className="text-xs text-amber-800 dark:text-amber-200 leading-relaxed">
+                    <strong>Creator Agreement:</strong> By launching this project, you agree that this is a reward-based campaign. 
+                    You are responsible for delivering promised rewards to your supporters. 
+                    This platform does not facilitate equity offerings, profit-sharing, or investment returns. 
+                    Ensure your project complies with applicable Indian laws including consumer protection regulations.
+                  </p>
+                </div>
+
                 <div className="pt-4">
                   <Button 
                     type="submit" 
                     size="lg" 
                     className="w-full h-14 text-lg font-bold shadow-lg shadow-primary/25"
                     disabled={createMutation.isPending}
+                    data-testid="button-launch-project"
                   >
                     {createMutation.isPending ? (
                       <><Loader2 className="mr-2 h-5 w-5 animate-spin" /> Launching...</>

@@ -122,7 +122,7 @@ export default function ProjectDetails() {
                 </h4>
                 <p className="text-sm mt-2">
                   Every project comes with risks. We've planned extensively, but supply chain delays are possible. 
-                  We commit to monthly updates to keep all backers informed.
+                  We commit to monthly updates to keep all supporters informed.
                 </p>
               </div>
             </div>
@@ -178,18 +178,18 @@ export default function ProjectDetails() {
                         className="w-full text-lg py-6 font-bold rounded-xl shadow-lg shadow-primary/25 hover:shadow-primary/40 hover:-translate-y-0.5 transition-all"
                         disabled={project.status !== 'active'}
                       >
-                        Back this Project
+                        Support this Project
                       </Button>
                     </DialogTrigger>
                     <DialogContent className="sm:max-w-md">
                       <DialogHeader>
-                        <DialogTitle className="text-2xl font-display">Make a Pledge</DialogTitle>
-                        <DialogDescription>Support {project.title} and help bring it to life.</DialogDescription>
+                        <DialogTitle className="text-2xl font-display">Support this Project</DialogTitle>
+                        <DialogDescription>Contribute to {project.title} and receive exclusive rewards from the creator.</DialogDescription>
                       </DialogHeader>
                       
                       {!isAuthenticated ? (
                         <div className="py-6 text-center space-y-4">
-                          <p>You need to be logged in to back this project.</p>
+                          <p>You need to be logged in to support this project.</p>
                           <a href="/api/login" className="block w-full">
                             <Button className="w-full">Log In to Continue</Button>
                           </a>
@@ -197,22 +197,27 @@ export default function ProjectDetails() {
                       ) : (
                         <div className="space-y-4 py-4">
                           <div className="space-y-2">
-                            <label className="text-sm font-medium">Pledge Amount (₹)</label>
+                            <label className="text-sm font-medium">Contribution Amount (₹)</label>
                             <Input
                               type="number"
                               placeholder="Min ₹100"
                               value={pledgeAmount}
                               onChange={(e) => setPledgeAmount(e.target.value)}
                               className="text-lg py-6"
+                              data-testid="input-pledge-amount"
                             />
                           </div>
                           <Button 
                             className="w-full py-6 text-lg font-bold" 
                             onClick={handlePledge}
                             disabled={pledgeMutation.isPending || !pledgeAmount}
+                            data-testid="button-confirm-pledge"
                           >
-                            {pledgeMutation.isPending ? "Processing..." : "Confirm Pledge"}
+                            {pledgeMutation.isPending ? "Processing..." : "Confirm Support"}
                           </Button>
+                          <p className="text-xs text-muted-foreground text-center">
+                            This is a contribution for rewards, not an investment.
+                          </p>
                         </div>
                       )}
                     </DialogContent>
@@ -229,6 +234,16 @@ export default function ProjectDetails() {
               {/* Deadline Info */}
               <div className="text-center text-sm text-muted-foreground bg-secondary/5 p-4 rounded-xl">
                 <p>All or nothing. This project will only be funded if it reaches its goal by {format(new Date(project.deadline), 'MMM d, yyyy')}.</p>
+              </div>
+
+              {/* Reward-Based Disclaimer */}
+              <div className="text-xs text-muted-foreground bg-amber-50 dark:bg-amber-950/30 p-4 rounded-xl border border-amber-200/50 dark:border-amber-800/30">
+                <p className="font-semibold mb-1 text-amber-800 dark:text-amber-200">Not an Investment</p>
+                <p className="leading-relaxed">
+                  Your contribution is a donation or pre-purchase for rewards offered by the creator. 
+                  This is not an investment and you will not receive equity, profit-sharing, or financial returns. 
+                  Reward delivery is the creator's responsibility.
+                </p>
               </div>
             </div>
           </div>

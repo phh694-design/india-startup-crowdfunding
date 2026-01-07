@@ -89,7 +89,7 @@ export function usePledgeProject() {
       });
 
       if (!res.ok) {
-        if (res.status === 401) throw new Error("Please login to back this project");
+        if (res.status === 401) throw new Error("Please login to support this project");
         const error = await res.json();
         throw new Error(error.message || "Failed to pledge");
       }
@@ -99,8 +99,8 @@ export function usePledgeProject() {
       queryClient.invalidateQueries({ queryKey: [api.projects.get.path, variables.id] });
       queryClient.invalidateQueries({ queryKey: [api.projects.list.path] });
       toast({
-        title: "Thank you!",
-        description: "Your pledge has been received.",
+        title: "Thank you for your support!",
+        description: "Your contribution has been received. The creator will deliver your rewards.",
       });
     },
     onError: (error: Error) => {

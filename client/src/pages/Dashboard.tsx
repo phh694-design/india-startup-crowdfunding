@@ -48,7 +48,7 @@ export default function Dashboard() {
         <div className="flex justify-between items-center mb-10">
           <div>
             <h1 className="text-3xl md:text-4xl font-display font-bold text-secondary">Dashboard</h1>
-            <p className="text-muted-foreground mt-1">Manage your campaigns and view your contributions.</p>
+            <p className="text-muted-foreground mt-1">Manage your campaigns and track your support activity.</p>
           </div>
           <Link href="/create-project">
             <Button className="shadow-lg shadow-primary/20">
@@ -63,7 +63,7 @@ export default function Dashboard() {
               <PackageOpen className="mr-2 h-4 w-4" /> Created Projects
             </TabsTrigger>
             <TabsTrigger value="backed" className="rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm">
-              <HeartHandshake className="mr-2 h-4 w-4" /> Backed Projects
+              <HeartHandshake className="mr-2 h-4 w-4" /> Supported Projects
             </TabsTrigger>
           </TabsList>
 
@@ -98,9 +98,9 @@ export default function Dashboard() {
                 <div className="bg-secondary/10 p-4 rounded-full mb-4">
                   <HeartHandshake className="h-8 w-8 text-secondary" />
                 </div>
-                <h3 className="text-xl font-bold text-secondary">No pledges found</h3>
+                <h3 className="text-xl font-bold text-secondary">No contributions yet</h3>
                 <p className="text-muted-foreground mt-2 max-w-sm mx-auto">
-                  You haven't backed any projects yet. Explore incredible ideas and support creators.
+                  You haven't supported any projects yet. Explore creative ideas and get exclusive rewards.
                 </p>
                 <Link href="/">
                   <Button className="mt-6" variant="outline">Explore Projects</Button>

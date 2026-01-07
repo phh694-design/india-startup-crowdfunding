@@ -35,7 +35,7 @@ export default function Home() {
                 <span className="text-primary bg-gradient-to-r from-primary to-orange-600 bg-clip-text text-transparent">Creative Spirit</span>
               </h1>
               <p className="mt-6 text-xl text-muted-foreground leading-relaxed max-w-2xl">
-                The most trusted crowdfunding platform for Indian creators, startups, and social causes. Join thousands of backers supporting the next big thing.
+                India's trusted reward-based crowdfunding platform for creators, startups, and social causes. Support innovative projects and get exclusive rewards and early access.
               </p>
               
               <div className="mt-8 flex flex-col sm:flex-row gap-4">
@@ -139,7 +139,7 @@ export default function Home() {
           <h2 className="text-3xl md:text-4xl font-display font-bold mb-6">Ready to bring your idea to life?</h2>
           <p className="text-white/70 mb-8 text-lg">
             Join thousands of creators who have realized their dreams with IndiaStart. 
-            We provide the tools, community, and support you need.
+            Offer exclusive rewards and early access to your supporters.
           </p>
           <Button size="lg" className="bg-white text-secondary hover:bg-white/90 rounded-full px-8 py-6 text-lg font-bold shadow-2xl">
             Launch Your Project
@@ -149,11 +149,22 @@ export default function Home() {
 
       <footer className="bg-background py-12 border-t border-border">
         <div className="container-custom text-center text-muted-foreground text-sm">
+          {/* Regulatory Disclaimer */}
+          <div className="max-w-3xl mx-auto mb-6 p-4 bg-secondary/5 rounded-lg border border-border/50">
+            <p className="text-xs leading-relaxed">
+              <strong>Important Disclaimer:</strong> IndiaStart is a reward-based crowdfunding platform. 
+              Contributions are donations or pre-purchases for rewards, not investments. 
+              There is no equity, profit-sharing, or financial returns offered. 
+              This platform is not regulated by SEBI and does not offer securities. 
+              Project success and reward delivery are the sole responsibility of creators.
+            </p>
+          </div>
           <p>© 2024 IndiaStart. All rights reserved.</p>
-          <div className="mt-4 flex justify-center gap-6">
+          <div className="mt-4 flex justify-center flex-wrap gap-6">
             <a href="#" className="hover:text-primary transition-colors">Terms</a>
             <a href="#" className="hover:text-primary transition-colors">Privacy</a>
             <a href="#" className="hover:text-primary transition-colors">Guidelines</a>
+            <a href="#" className="hover:text-primary transition-colors">How It Works</a>
           </div>
         </div>
       </footer>
