@@ -117,12 +117,49 @@ export async function registerRoutes(
           field: "status",
         });
       }
+      
+      // Validate reward tier exists and belongs to this project
+      const rewardTier = await storage.getRewardTier(input.rewardTierId);
+      if (!rewardTier) {
+        return res.status(400).json({
+          message: "Invalid reward tier selected.",
+          field: "rewardTierId",
+        });
+      }
+      if (rewardTier.projectId !== projectId) {
+        return res.status(400).json({
+          message: "Reward tier does not belong to this project.",
+          field: "rewardTierId",
+        });
+      }
+      
+      // Check if reward tier has max backers limit
+      if (rewardTier.maxBackers && rewardTier.currentBackers >= rewardTier.maxBackers) {
+        return res.status(400).json({
+          message: "This reward tier is sold out.",
+          field: "rewardTierId",
+        });
+      }
+      
+      // Validate pledge amount meets minimum for tier
+      const pledgeAmount = Number(input.amount);
+      const tierMinAmount = Number(rewardTier.amount);
+      if (pledgeAmount < tierMinAmount) {
+        return res.status(400).json({
+          message: `Minimum pledge for this reward is ₹${tierMinAmount.toLocaleString()}.`,
+          field: "amount",
+        });
+      }
 
       const pledge = await storage.createPledge({
         ...input,
+        amount: String(input.amount),
         projectId,
         backerId
       });
+      
+      // Increment reward tier backer count
+      await storage.incrementRewardTierBackers(input.rewardTierId);
 
       res.status(201).json(pledge);
     } catch (err) {

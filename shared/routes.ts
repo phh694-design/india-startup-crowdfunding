@@ -100,7 +100,7 @@ export const api = {
     pledge: {
       method: 'POST' as const,
       path: '/api/projects/:id/pledge',
-      input: insertPledgeSchema.pick({ amount: true }),
+      input: insertPledgeSchema.pick({ amount: true, rewardTierId: true }),
       responses: {
         201: z.custom<typeof pledges.$inferSelect>(),
         400: errorSchemas.validation,

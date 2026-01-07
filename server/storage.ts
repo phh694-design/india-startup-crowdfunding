@@ -21,7 +21,9 @@ export interface IStorage {
   
   // Reward Tiers
   getRewardTiers(projectId: number): Promise<RewardTier[]>;
+  getRewardTier(id: number): Promise<RewardTier | undefined>;
   createRewardTiers(projectId: number, tiers: InsertRewardTier[]): Promise<RewardTier[]>;
+  incrementRewardTierBackers(tierId: number): Promise<void>;
   
   // Pledges
   createPledge(pledge: InsertPledge & { backerId: string }): Promise<Pledge>;
@@ -71,10 +73,23 @@ export class DatabaseStorage implements IStorage {
     return await db.select().from(rewardTiers).where(eq(rewardTiers.projectId, projectId));
   }
 
+  async getRewardTier(id: number): Promise<RewardTier | undefined> {
+    const [tier] = await db.select().from(rewardTiers).where(eq(rewardTiers.id, id));
+    return tier;
+  }
+
   async createRewardTiers(projectId: number, tiers: InsertRewardTier[]): Promise<RewardTier[]> {
     if (tiers.length === 0) return [];
     const tiersWithProjectId = tiers.map(tier => ({ ...tier, projectId }));
     return await db.insert(rewardTiers).values(tiersWithProjectId).returning();
+  }
+
+  async incrementRewardTierBackers(tierId: number): Promise<void> {
+    await db.execute(sql`
+      UPDATE reward_tiers 
+      SET current_backers = current_backers + 1
+      WHERE id = ${tierId}
+    `);
   }
 
   async createPledge(pledge: InsertPledge & { backerId: string }): Promise<Pledge> {
