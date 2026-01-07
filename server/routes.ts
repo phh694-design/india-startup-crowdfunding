@@ -62,8 +62,18 @@ export async function registerRoutes(
         status: "pending_approval",
       });
       
+      // Coerce reward tier amounts to proper types for database
+      const tiersWithNumbers = input.rewardTiers.map(tier => ({
+        title: tier.title,
+        description: tier.description,
+        amount: String(tier.amount),
+        estimatedDelivery: tier.estimatedDelivery,
+        maxBackers: tier.maxBackers != null ? Number(tier.maxBackers) : null,
+        currentBackers: 0,
+      }));
+      
       // Create reward tiers
-      const tiers = await storage.createRewardTiers(project.id, input.rewardTiers);
+      const tiers = await storage.createRewardTiers(project.id, tiersWithNumbers);
       
       res.status(201).json({ ...project, rewardTiers: tiers });
     } catch (err) {
@@ -98,6 +108,14 @@ export async function registerRoutes(
       const project = await storage.getProject(projectId);
       if (!project) {
         return res.status(404).json({ message: "Project not found" });
+      }
+      
+      // Block pledges for projects not yet approved
+      if (project.status !== "active") {
+        return res.status(400).json({
+          message: "This project is not currently accepting contributions.",
+          field: "status",
+        });
       }
 
       const pledge = await storage.createPledge({
