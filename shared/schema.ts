@@ -43,6 +43,7 @@ export const pledges = pgTable("pledges", {
   id: serial("id").primaryKey(),
   projectId: integer("project_id").notNull().references(() => projects.id),
   backerId: text("backer_id").notNull().references(() => users.id),
+  rewardTierId: integer("reward_tier_id").notNull().references(() => rewardTiers.id),
   amount: numeric("amount").notNull(),
   createdAt: timestamp("created_at").defaultNow(),
 });
@@ -88,6 +89,10 @@ export const pledgesRelations = relations(pledges, ({ one }) => ({
   backer: one(users, {
     fields: [pledges.backerId],
     references: [users.id],
+  }),
+  rewardTier: one(rewardTiers, {
+    fields: [pledges.rewardTierId],
+    references: [rewardTiers.id],
   }),
 }));
 
