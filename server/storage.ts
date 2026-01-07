@@ -1,14 +1,16 @@
 import { db } from "./db";
 import {
-  users, projects, pledges, creatorVerifications, rewardTiers,
+  users, projects, pledges, creatorVerifications, rewardTiers, projectUpdates, projectComments,
   type User,
   type Project, type InsertProject,
   type Pledge, type InsertPledge,
   type CreatorVerification, type InsertCreatorVerification,
   type RewardTier, type InsertRewardTier,
   type PledgeWithDetails,
+  type ProjectUpdate, type InsertProjectUpdate,
+  type ProjectComment, type InsertProjectComment,
 } from "@shared/schema";
-import { eq, like, desc, sql } from "drizzle-orm";
+import { eq, like, desc, sql, and, isNull } from "drizzle-orm";
 // Re-export auth storage for the auth module
 export { authStorage, type IAuthStorage } from "./replit_integrations/auth/storage";
 
@@ -37,6 +39,20 @@ export interface IStorage {
   getCreatorVerification(userId: string): Promise<CreatorVerification | undefined>;
   createOrUpdateCreatorVerification(data: InsertCreatorVerification & { userId: string }): Promise<CreatorVerification>;
   isCreatorVerified(userId: string): Promise<boolean>;
+
+  // Project Updates
+  getProjectUpdates(projectId: number): Promise<(ProjectUpdate & { creatorName?: string | null })[]>;
+  createProjectUpdate(projectId: number, creatorId: string, data: InsertProjectUpdate): Promise<ProjectUpdate>;
+  deleteProjectUpdate(updateId: number): Promise<boolean>;
+  getProjectUpdate(updateId: number): Promise<ProjectUpdate | undefined>;
+
+  // Project Comments
+  getProjectComments(projectId: number): Promise<(ProjectComment & { userName?: string | null; userImage?: string | null; isCreator?: boolean })[]>;
+  createProjectComment(projectId: number, userId: string, data: InsertProjectComment): Promise<ProjectComment>;
+  getProjectComment(commentId: number): Promise<ProjectComment | undefined>;
+  updateCommentPin(commentId: number, isPinned: boolean): Promise<ProjectComment | undefined>;
+  updateCommentHide(commentId: number, isHidden: boolean): Promise<ProjectComment | undefined>;
+  deleteProjectComment(commentId: number): Promise<boolean>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -222,6 +238,100 @@ export class DatabaseStorage implements IStorage {
   async isCreatorVerified(userId: string): Promise<boolean> {
     const verification = await this.getCreatorVerification(userId);
     return verification?.isVerified ?? false;
+  }
+
+  // Project Updates
+  async getProjectUpdates(projectId: number): Promise<(ProjectUpdate & { creatorName?: string | null })[]> {
+    const result = await db
+      .select({
+        id: projectUpdates.id,
+        projectId: projectUpdates.projectId,
+        creatorId: projectUpdates.creatorId,
+        title: projectUpdates.title,
+        content: projectUpdates.content,
+        createdAt: projectUpdates.createdAt,
+        creatorName: users.firstName,
+      })
+      .from(projectUpdates)
+      .leftJoin(users, eq(projectUpdates.creatorId, users.id))
+      .where(eq(projectUpdates.projectId, projectId))
+      .orderBy(desc(projectUpdates.createdAt));
+    return result;
+  }
+
+  async createProjectUpdate(projectId: number, creatorId: string, data: InsertProjectUpdate): Promise<ProjectUpdate> {
+    const [update] = await db.insert(projectUpdates).values({ ...data, projectId, creatorId }).returning();
+    return update;
+  }
+
+  async getProjectUpdate(updateId: number): Promise<ProjectUpdate | undefined> {
+    const [update] = await db.select().from(projectUpdates).where(eq(projectUpdates.id, updateId));
+    return update;
+  }
+
+  async deleteProjectUpdate(updateId: number): Promise<boolean> {
+    const result = await db.delete(projectUpdates).where(eq(projectUpdates.id, updateId));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  // Project Comments
+  async getProjectComments(projectId: number): Promise<(ProjectComment & { userName?: string | null; userImage?: string | null; isCreator?: boolean })[]> {
+    const project = await this.getProject(projectId);
+    const result = await db
+      .select({
+        id: projectComments.id,
+        projectId: projectComments.projectId,
+        userId: projectComments.userId,
+        content: projectComments.content,
+        parentId: projectComments.parentId,
+        isPinned: projectComments.isPinned,
+        isHidden: projectComments.isHidden,
+        createdAt: projectComments.createdAt,
+        userName: users.firstName,
+        userImage: users.profileImageUrl,
+      })
+      .from(projectComments)
+      .leftJoin(users, eq(projectComments.userId, users.id))
+      .where(eq(projectComments.projectId, projectId))
+      .orderBy(desc(projectComments.isPinned), projectComments.createdAt);
+    
+    return result.map(c => ({
+      ...c,
+      isCreator: c.userId === project?.creatorId,
+    }));
+  }
+
+  async createProjectComment(projectId: number, userId: string, data: InsertProjectComment): Promise<ProjectComment> {
+    const [comment] = await db.insert(projectComments).values({ ...data, projectId, userId }).returning();
+    return comment;
+  }
+
+  async getProjectComment(commentId: number): Promise<ProjectComment | undefined> {
+    const [comment] = await db.select().from(projectComments).where(eq(projectComments.id, commentId));
+    return comment;
+  }
+
+  async updateCommentPin(commentId: number, isPinned: boolean): Promise<ProjectComment | undefined> {
+    const [updated] = await db
+      .update(projectComments)
+      .set({ isPinned })
+      .where(eq(projectComments.id, commentId))
+      .returning();
+    return updated;
+  }
+
+  async updateCommentHide(commentId: number, isHidden: boolean): Promise<ProjectComment | undefined> {
+    const [updated] = await db
+      .update(projectComments)
+      .set({ isHidden })
+      .where(eq(projectComments.id, commentId))
+      .returning();
+    return updated;
+  }
+
+  async deleteProjectComment(commentId: number): Promise<boolean> {
+    const result = await db.delete(projectComments).where(eq(projectComments.id, commentId));
+    return (result.rowCount ?? 0) > 0;
   }
 }
 
