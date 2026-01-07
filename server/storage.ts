@@ -1,6 +1,7 @@
 import { db } from "./db";
 import {
   users, projects, pledges, creatorVerifications, rewardTiers, projectUpdates, projectComments,
+  paymentTransactions, creatorPayouts,
   type User,
   type Project, type InsertProject,
   type Pledge, type InsertPledge,
@@ -9,6 +10,7 @@ import {
   type PledgeWithDetails,
   type ProjectUpdate, type InsertProjectUpdate,
   type ProjectComment, type InsertProjectComment,
+  type PaymentTransaction, type CreatorPayout,
 } from "@shared/schema";
 import { eq, like, desc, sql, and, isNull } from "drizzle-orm";
 // Re-export auth storage for the auth module
@@ -53,6 +55,17 @@ export interface IStorage {
   updateCommentPin(commentId: number, isPinned: boolean): Promise<ProjectComment | undefined>;
   updateCommentHide(commentId: number, isHidden: boolean): Promise<ProjectComment | undefined>;
   deleteProjectComment(commentId: number): Promise<boolean>;
+
+  // Payment Transactions
+  createPaymentTransaction(data: {
+    projectId: number;
+    backerId: string;
+    amount: string;
+    razorpayOrderId: string;
+  }): Promise<PaymentTransaction>;
+  getPaymentTransactionByOrderId(razorpayOrderId: string): Promise<PaymentTransaction | undefined>;
+  updatePaymentTransaction(razorpayOrderId: string, data: Partial<PaymentTransaction>): Promise<PaymentTransaction | undefined>;
+  getPaymentTransactionsForProject(projectId: number): Promise<PaymentTransaction[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -332,6 +345,42 @@ export class DatabaseStorage implements IStorage {
   async deleteProjectComment(commentId: number): Promise<boolean> {
     const result = await db.delete(projectComments).where(eq(projectComments.id, commentId));
     return (result.rowCount ?? 0) > 0;
+  }
+
+  // Payment Transactions
+  async createPaymentTransaction(data: {
+    projectId: number;
+    backerId: string;
+    amount: string;
+    razorpayOrderId: string;
+  }): Promise<PaymentTransaction> {
+    const [transaction] = await db.insert(paymentTransactions).values(data).returning();
+    return transaction;
+  }
+
+  async getPaymentTransactionByOrderId(razorpayOrderId: string): Promise<PaymentTransaction | undefined> {
+    const [transaction] = await db
+      .select()
+      .from(paymentTransactions)
+      .where(eq(paymentTransactions.razorpayOrderId, razorpayOrderId));
+    return transaction;
+  }
+
+  async updatePaymentTransaction(razorpayOrderId: string, data: Partial<PaymentTransaction>): Promise<PaymentTransaction | undefined> {
+    const [updated] = await db
+      .update(paymentTransactions)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(paymentTransactions.razorpayOrderId, razorpayOrderId))
+      .returning();
+    return updated;
+  }
+
+  async getPaymentTransactionsForProject(projectId: number): Promise<PaymentTransaction[]> {
+    return await db
+      .select()
+      .from(paymentTransactions)
+      .where(eq(paymentTransactions.projectId, projectId))
+      .orderBy(desc(paymentTransactions.createdAt));
   }
 }
 
