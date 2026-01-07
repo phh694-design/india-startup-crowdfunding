@@ -8,6 +8,10 @@ import { users } from "./models/auth";
 
 // === TABLE DEFINITIONS ===
 
+// Project status: pending_approval -> active -> completed/cancelled
+export const PROJECT_STATUSES = ["pending_approval", "active", "completed", "cancelled"] as const;
+export type ProjectStatus = typeof PROJECT_STATUSES[number];
+
 export const projects = pgTable("projects", {
   id: serial("id").primaryKey(),
   creatorId: text("creator_id").notNull().references(() => users.id),
@@ -17,8 +21,21 @@ export const projects = pgTable("projects", {
   goalAmount: numeric("goal_amount").notNull(),
   currentAmount: numeric("current_amount").default("0").notNull(),
   category: text("category").notNull(), // e.g. "Tech", "Film", "Social"
-  status: text("status").default("active").notNull(), // active, completed, cancelled
+  status: text("status").default("pending_approval").notNull(), // pending_approval, active, completed, cancelled
   deadline: timestamp("deadline").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Reward Tiers - backers choose a tier when pledging
+export const rewardTiers = pgTable("reward_tiers", {
+  id: serial("id").primaryKey(),
+  projectId: integer("project_id").notNull().references(() => projects.id),
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  amount: numeric("amount").notNull(), // Minimum pledge for this tier
+  estimatedDelivery: text("estimated_delivery").notNull(), // e.g. "March 2026"
+  maxBackers: integer("max_backers"), // null = unlimited
+  currentBackers: integer("current_backers").default(0).notNull(),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -53,6 +70,14 @@ export const projectsRelations = relations(projects, ({ one, many }) => ({
     references: [users.id],
   }),
   pledges: many(pledges),
+  rewardTiers: many(rewardTiers),
+}));
+
+export const rewardTiersRelations = relations(rewardTiers, ({ one }) => ({
+  project: one(projects, {
+    fields: [rewardTiers.projectId],
+    references: [projects.id],
+  }),
 }));
 
 export const pledgesRelations = relations(pledges, ({ one }) => ({
@@ -97,6 +122,13 @@ export const insertCreatorVerificationSchema = createInsertSchema(creatorVerific
   updatedAt: true,
 });
 
+export const insertRewardTierSchema = createInsertSchema(rewardTiers).omit({
+  id: true,
+  projectId: true,
+  currentBackers: true,
+  createdAt: true,
+});
+
 // === EXPLICIT API CONTRACT TYPES ===
 
 export type Project = typeof projects.$inferSelect;
@@ -110,10 +142,20 @@ export type CreatePledgeRequest = InsertPledge;
 export type CreatorVerification = typeof creatorVerifications.$inferSelect;
 export type InsertCreatorVerification = z.infer<typeof insertCreatorVerificationSchema>;
 
+export type RewardTier = typeof rewardTiers.$inferSelect;
+export type InsertRewardTier = z.infer<typeof insertRewardTierSchema>;
+
 export type ProjectResponse = Project & { 
   creatorName?: string; 
   creatorImage?: string;
   creatorVerified?: boolean;
+  rewardTiers?: RewardTier[];
 };
 
 export type ProjectListResponse = ProjectResponse[];
+
+// Project creation with reward tiers
+export type CreateProjectWithTiersRequest = {
+  project: z.infer<typeof insertProjectSchema>;
+  rewardTiers: InsertRewardTier[];
+};
