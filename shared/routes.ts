@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { insertProjectSchema, insertPledgeSchema, insertCreatorVerificationSchema, insertRewardTierSchema, updateRewardStatusSchema, projects, pledges, creatorVerifications, rewardTiers } from './schema';
+import { insertProjectSchema, insertPledgeSchema, insertCreatorVerificationSchema, insertRewardTierSchema, insertProjectUpdateSchema, insertProjectCommentSchema, updateRewardStatusSchema, projects, pledges, creatorVerifications, rewardTiers, projectUpdates, projectComments } from './schema';
 
 // Validation constants
 export const PROJECT_VALIDATION = {
@@ -164,6 +164,91 @@ export const api = {
         200: z.custom<typeof pledges.$inferSelect>(),
         400: errorSchemas.validation,
         401: errorSchemas.unauthorized,
+        404: errorSchemas.notFound,
+      },
+    },
+  },
+  // Project Updates (creator announcements)
+  updates: {
+    list: {
+      method: 'GET' as const,
+      path: '/api/projects/:projectId/updates',
+      responses: {
+        200: z.array(z.custom<typeof projectUpdates.$inferSelect & { creatorName?: string | null }>()),
+        404: errorSchemas.notFound,
+      },
+    },
+    create: {
+      method: 'POST' as const,
+      path: '/api/projects/:projectId/updates',
+      input: insertProjectUpdateSchema,
+      responses: {
+        201: z.custom<typeof projectUpdates.$inferSelect>(),
+        400: errorSchemas.validation,
+        401: errorSchemas.unauthorized,
+        403: z.object({ message: z.string() }),
+      },
+    },
+    delete: {
+      method: 'DELETE' as const,
+      path: '/api/updates/:updateId',
+      responses: {
+        200: z.object({ success: z.boolean() }),
+        401: errorSchemas.unauthorized,
+        403: z.object({ message: z.string() }),
+        404: errorSchemas.notFound,
+      },
+    },
+  },
+  // Project Comments (Q&A)
+  comments: {
+    list: {
+      method: 'GET' as const,
+      path: '/api/projects/:projectId/comments',
+      responses: {
+        200: z.array(z.custom<typeof projectComments.$inferSelect & { userName?: string | null; userImage?: string | null; isCreator?: boolean }>()),
+        404: errorSchemas.notFound,
+      },
+    },
+    create: {
+      method: 'POST' as const,
+      path: '/api/projects/:projectId/comments',
+      input: insertProjectCommentSchema,
+      responses: {
+        201: z.custom<typeof projectComments.$inferSelect>(),
+        400: errorSchemas.validation,
+        401: errorSchemas.unauthorized,
+      },
+    },
+    pin: {
+      method: 'PATCH' as const,
+      path: '/api/comments/:commentId/pin',
+      input: z.object({ isPinned: z.boolean() }),
+      responses: {
+        200: z.custom<typeof projectComments.$inferSelect>(),
+        401: errorSchemas.unauthorized,
+        403: z.object({ message: z.string() }),
+        404: errorSchemas.notFound,
+      },
+    },
+    hide: {
+      method: 'PATCH' as const,
+      path: '/api/comments/:commentId/hide',
+      input: z.object({ isHidden: z.boolean() }),
+      responses: {
+        200: z.custom<typeof projectComments.$inferSelect>(),
+        401: errorSchemas.unauthorized,
+        403: z.object({ message: z.string() }),
+        404: errorSchemas.notFound,
+      },
+    },
+    delete: {
+      method: 'DELETE' as const,
+      path: '/api/comments/:commentId',
+      responses: {
+        200: z.object({ success: z.boolean() }),
+        401: errorSchemas.unauthorized,
+        403: z.object({ message: z.string() }),
         404: errorSchemas.notFound,
       },
     },

@@ -54,6 +54,28 @@ export const pledges = pgTable("pledges", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Project Updates - creator announcements
+export const projectUpdates = pgTable("project_updates", {
+  id: serial("id").primaryKey(),
+  projectId: integer("project_id").notNull().references(() => projects.id),
+  creatorId: text("creator_id").notNull().references(() => users.id),
+  title: text("title").notNull(),
+  content: text("content").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Project Comments - Q&A and discussions
+export const projectComments = pgTable("project_comments", {
+  id: serial("id").primaryKey(),
+  projectId: integer("project_id").notNull().references(() => projects.id),
+  userId: text("user_id").notNull().references(() => users.id),
+  content: text("content").notNull(),
+  parentId: integer("parent_id"), // For threading/replies
+  isPinned: boolean("is_pinned").default(false).notNull(), // Creator can pin official replies
+  isHidden: boolean("is_hidden").default(false).notNull(), // Moderation: hide instead of delete
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // Creator Verification (Basic KYC)
 export const creatorVerifications = pgTable("creator_verifications", {
   id: serial("id").primaryKey(),
@@ -109,6 +131,32 @@ export const creatorVerificationsRelations = relations(creatorVerifications, ({ 
   }),
 }));
 
+export const projectUpdatesRelations = relations(projectUpdates, ({ one }) => ({
+  project: one(projects, {
+    fields: [projectUpdates.projectId],
+    references: [projects.id],
+  }),
+  creator: one(users, {
+    fields: [projectUpdates.creatorId],
+    references: [users.id],
+  }),
+}));
+
+export const projectCommentsRelations = relations(projectComments, ({ one }) => ({
+  project: one(projects, {
+    fields: [projectComments.projectId],
+    references: [projects.id],
+  }),
+  user: one(users, {
+    fields: [projectComments.userId],
+    references: [users.id],
+  }),
+  parent: one(projectComments, {
+    fields: [projectComments.parentId],
+    references: [projectComments.id],
+  }),
+}));
+
 // === BASE SCHEMAS ===
 
 export const insertProjectSchema = createInsertSchema(projects).omit({ 
@@ -140,6 +188,22 @@ export const insertRewardTierSchema = createInsertSchema(rewardTiers).omit({
   createdAt: true,
 });
 
+export const insertProjectUpdateSchema = createInsertSchema(projectUpdates).omit({
+  id: true,
+  projectId: true,
+  creatorId: true,
+  createdAt: true,
+});
+
+export const insertProjectCommentSchema = createInsertSchema(projectComments).omit({
+  id: true,
+  projectId: true,
+  userId: true,
+  isPinned: true,
+  isHidden: true,
+  createdAt: true,
+});
+
 // === EXPLICIT API CONTRACT TYPES ===
 
 export type Project = typeof projects.$inferSelect;
@@ -155,6 +219,20 @@ export type InsertCreatorVerification = z.infer<typeof insertCreatorVerification
 
 export type RewardTier = typeof rewardTiers.$inferSelect;
 export type InsertRewardTier = z.infer<typeof insertRewardTierSchema>;
+
+export type ProjectUpdate = typeof projectUpdates.$inferSelect;
+export type InsertProjectUpdate = z.infer<typeof insertProjectUpdateSchema>;
+
+export type ProjectComment = typeof projectComments.$inferSelect;
+export type InsertProjectComment = z.infer<typeof insertProjectCommentSchema>;
+
+// Comment with user info for display
+export type CommentWithUser = ProjectComment & {
+  userName?: string | null;
+  userImage?: string | null;
+  isCreator?: boolean;
+  replies?: CommentWithUser[];
+};
 
 export type ProjectResponse = Project & { 
   creatorName?: string; 
