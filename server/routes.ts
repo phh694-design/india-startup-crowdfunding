@@ -265,6 +265,195 @@ export async function registerRoutes(
     }
   });
 
+  // ============================================
+  // PROJECT UPDATES API
+  // ============================================
+  
+  app.get(api.updates.list.path, async (req, res) => {
+    const projectId = Number(req.params.projectId);
+    const project = await storage.getProject(projectId);
+    if (!project) {
+      return res.status(404).json({ message: "Project not found" });
+    }
+    const updates = await storage.getProjectUpdates(projectId);
+    res.json(updates);
+  });
+
+  app.post(api.updates.create.path, isAuthenticated, async (req, res) => {
+    try {
+      const input = api.updates.create.input.parse(req.body);
+      const projectId = Number(req.params.projectId);
+      const user = req.user as any;
+      const creatorId = user.claims.sub;
+      
+      // Verify project exists and user is the creator
+      const project = await storage.getProject(projectId);
+      if (!project) {
+        return res.status(404).json({ message: "Project not found" });
+      }
+      if (project.creatorId !== creatorId) {
+        return res.status(403).json({ message: "Only the project creator can post updates" });
+      }
+      
+      const update = await storage.createProjectUpdate(projectId, creatorId, input);
+      res.status(201).json(update);
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({
+          message: err.errors[0].message,
+          field: err.errors[0].path.join('.'),
+        });
+      }
+      throw err;
+    }
+  });
+
+  app.delete(api.updates.delete.path, isAuthenticated, async (req, res) => {
+    const updateId = Number(req.params.updateId);
+    const user = req.user as any;
+    const userId = user.claims.sub;
+    
+    const update = await storage.getProjectUpdate(updateId);
+    if (!update) {
+      return res.status(404).json({ message: "Update not found" });
+    }
+    
+    // Only the creator can delete their update
+    if (update.creatorId !== userId) {
+      return res.status(403).json({ message: "Only the creator can delete this update" });
+    }
+    
+    await storage.deleteProjectUpdate(updateId);
+    res.json({ success: true });
+  });
+
+  // ============================================
+  // PROJECT COMMENTS API
+  // ============================================
+  
+  app.get(api.comments.list.path, async (req, res) => {
+    const projectId = Number(req.params.projectId);
+    const project = await storage.getProject(projectId);
+    if (!project) {
+      return res.status(404).json({ message: "Project not found" });
+    }
+    const comments = await storage.getProjectComments(projectId);
+    res.json(comments);
+  });
+
+  app.post(api.comments.create.path, isAuthenticated, async (req, res) => {
+    try {
+      const input = api.comments.create.input.parse(req.body);
+      const projectId = Number(req.params.projectId);
+      const user = req.user as any;
+      const userId = user.claims.sub;
+      
+      const project = await storage.getProject(projectId);
+      if (!project) {
+        return res.status(404).json({ message: "Project not found" });
+      }
+      
+      const comment = await storage.createProjectComment(projectId, userId, input);
+      res.status(201).json(comment);
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({
+          message: err.errors[0].message,
+          field: err.errors[0].path.join('.'),
+        });
+      }
+      throw err;
+    }
+  });
+
+  app.patch(api.comments.pin.path, isAuthenticated, async (req, res) => {
+    try {
+      const { isPinned } = api.comments.pin.input.parse(req.body);
+      const commentId = Number(req.params.commentId);
+      const user = req.user as any;
+      const userId = user.claims.sub;
+      
+      const comment = await storage.getProjectComment(commentId);
+      if (!comment) {
+        return res.status(404).json({ message: "Comment not found" });
+      }
+      
+      // Only project creator can pin comments
+      const project = await storage.getProject(comment.projectId);
+      if (!project || project.creatorId !== userId) {
+        return res.status(403).json({ message: "Only the project creator can pin comments" });
+      }
+      
+      const updated = await storage.updateCommentPin(commentId, isPinned);
+      res.json(updated);
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({
+          message: err.errors[0].message,
+          field: err.errors[0].path.join('.'),
+        });
+      }
+      throw err;
+    }
+  });
+
+  app.patch(api.comments.hide.path, isAuthenticated, async (req, res) => {
+    try {
+      const { isHidden } = api.comments.hide.input.parse(req.body);
+      const commentId = Number(req.params.commentId);
+      const user = req.user as any;
+      const userId = user.claims.sub;
+      
+      const comment = await storage.getProjectComment(commentId);
+      if (!comment) {
+        return res.status(404).json({ message: "Comment not found" });
+      }
+      
+      // Project creator can hide any comment; user can hide their own
+      const project = await storage.getProject(comment.projectId);
+      if (!project) {
+        return res.status(404).json({ message: "Project not found" });
+      }
+      if (project.creatorId !== userId && comment.userId !== userId) {
+        return res.status(403).json({ message: "You can only hide your own comments or as project creator" });
+      }
+      
+      const updated = await storage.updateCommentHide(commentId, isHidden);
+      res.json(updated);
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({
+          message: err.errors[0].message,
+          field: err.errors[0].path.join('.'),
+        });
+      }
+      throw err;
+    }
+  });
+
+  app.delete(api.comments.delete.path, isAuthenticated, async (req, res) => {
+    const commentId = Number(req.params.commentId);
+    const user = req.user as any;
+    const userId = user.claims.sub;
+    
+    const comment = await storage.getProjectComment(commentId);
+    if (!comment) {
+      return res.status(404).json({ message: "Comment not found" });
+    }
+    
+    // Project creator can delete any comment; user can delete their own
+    const project = await storage.getProject(comment.projectId);
+    if (!project) {
+      return res.status(404).json({ message: "Project not found" });
+    }
+    if (project.creatorId !== userId && comment.userId !== userId) {
+      return res.status(403).json({ message: "You can only delete your own comments or as project creator" });
+    }
+    
+    await storage.deleteProjectComment(commentId);
+    res.json({ success: true });
+  });
+
   return httpServer;
 }
 
