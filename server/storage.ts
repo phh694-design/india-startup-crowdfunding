@@ -1,38 +1,70 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
-
-// modify the interface with any CRUD methods
-// you might need
+import { db } from "./db";
+import {
+  users, projects, pledges,
+  type User, type InsertUser,
+  type Project, type InsertProject,
+  type Pledge, type InsertPledge,
+  type CreateProjectRequest
+} from "@shared/schema";
+import { eq, like, desc, sql } from "drizzle-orm";
+// Re-export auth storage for the auth module
+export { authStorage, type IAuthStorage } from "./replit_integrations/auth/storage";
 
 export interface IStorage {
-  getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
+  // Projects
+  getProjects(category?: string, search?: string): Promise<Project[]>;
+  getProject(id: number): Promise<Project | undefined>;
+  createProject(project: InsertProject & { creatorId: string }): Promise<Project>;
+  
+  // Pledges
+  createPledge(pledge: InsertPledge & { backerId: string }): Promise<Pledge>;
+  getPledgesForProject(projectId: number): Promise<Pledge[]>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-
-  constructor() {
-    this.users = new Map();
+export class DatabaseStorage implements IStorage {
+  async getProjects(category?: string, search?: string): Promise<Project[]> {
+    let query = db.select().from(projects).orderBy(desc(projects.createdAt));
+    
+    if (category) {
+      query = query.where(eq(projects.category, category)) as any;
+    }
+    
+    if (search) {
+      query = query.where(like(projects.title, `%${search}%`)) as any;
+    }
+    
+    return await query;
   }
 
-  async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+  async getProject(id: number): Promise<Project | undefined> {
+    const [project] = await db.select().from(projects).where(eq(projects.id, id));
+    return project;
   }
 
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
+  async createProject(project: InsertProject & { creatorId: string }): Promise<Project> {
+    const [newProject] = await db.insert(projects).values(project).returning();
+    return newProject;
   }
 
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
-    return user;
+  async createPledge(pledge: InsertPledge & { backerId: string }): Promise<Pledge> {
+    // Transaction to insert pledge and update project total
+    return await db.transaction(async (tx) => {
+      const [newPledge] = await tx.insert(pledges).values(pledge).returning();
+      
+      // Update project current amount
+      await tx.execute(sql`
+        UPDATE projects 
+        SET current_amount = current_amount + ${pledge.amount}
+        WHERE id = ${pledge.projectId}
+      `);
+      
+      return newPledge;
+    });
+  }
+
+  async getPledgesForProject(projectId: number): Promise<Pledge[]> {
+    return await db.select().from(pledges).where(eq(pledges.projectId, projectId));
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();

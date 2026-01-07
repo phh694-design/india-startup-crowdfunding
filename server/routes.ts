@@ -1,16 +1,125 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
+import { api } from "@shared/routes";
+import { z } from "zod";
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  // put application routes here
-  // prefix all routes with /api
+  // Setup Replit Auth
+  await setupAuth(app);
+  registerAuthRoutes(app);
 
-  // use storage to perform CRUD operations on the storage interface
-  // e.g. storage.insertUser(user) or storage.getUserByUsername(username)
+  // Projects API
+  app.get(api.projects.list.path, async (req, res) => {
+    const category = req.query.category as string | undefined;
+    const search = req.query.search as string | undefined;
+    const projects = await storage.getProjects(category, search);
+    res.json(projects);
+  });
+
+  app.get(api.projects.get.path, async (req, res) => {
+    const project = await storage.getProject(Number(req.params.id));
+    if (!project) {
+      return res.status(404).json({ message: "Project not found" });
+    }
+    res.json(project);
+  });
+
+  app.post(api.projects.create.path, isAuthenticated, async (req, res) => {
+    try {
+      const input = api.projects.create.input.parse(req.body);
+      const user = req.user as any;
+      const creatorId = user.claims.sub; // From Replit Auth
+      
+      const project = await storage.createProject({
+        ...input,
+        creatorId,
+      });
+      
+      res.status(201).json(project);
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({
+          message: err.errors[0].message,
+          field: err.errors[0].path.join('.'),
+        });
+      }
+      throw err;
+    }
+  });
+
+  app.post(api.projects.pledge.path, isAuthenticated, async (req, res) => {
+    try {
+      const input = api.projects.pledge.input.parse(req.body);
+      const projectId = Number(req.params.id);
+      const user = req.user as any;
+      const backerId = user.claims.sub; // From Replit Auth
+      
+      const project = await storage.getProject(projectId);
+      if (!project) {
+        return res.status(404).json({ message: "Project not found" });
+      }
+
+      const pledge = await storage.createPledge({
+        ...input,
+        projectId,
+        backerId
+      });
+
+      res.status(201).json(pledge);
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({
+          message: err.errors[0].message,
+          field: err.errors[0].path.join('.'),
+        });
+      }
+      throw err;
+    }
+  });
 
   return httpServer;
+}
+
+// Seed function to add some initial data
+async function seedDatabase() {
+  const existingProjects = await storage.getProjects();
+  if (existingProjects.length === 0) {
+    // Create a dummy user for seeding (if needed, but simpler to skip auth check for seed)
+    // Actually, we can't easily seed users with Replit Auth IDs without logging in.
+    // For MVP, we'll let the user create the first project, or I could hack a seed project 
+    // with a random creator ID if I wanted to, but cleaner to start empty.
+    // Or I'll just create one project with a placeholder ID if the schema allows it.
+    // Schema enforces FK to users.id. 
+    // Since users table is empty, I cannot seed projects easily without seeding a user first.
+    // I will skip seeding for now or I would need to insert a fake user first.
+    
+    // Let's try to insert a fake "Admin" user for seeding purposes
+    /*
+    await authStorage.upsertUser({
+      id: "seed-user-1",
+      email: "demo@example.com",
+      firstName: "Demo",
+      lastName: "User",
+      profileImageUrl: ""
+    });
+
+    await storage.createProject({
+      creatorId: "seed-user-1",
+      title: "Smart Solar Backpack",
+      description: "A backpack with integrated solar panels to charge your devices on the go. Designed for Indian commuters.",
+      imageUrl: "https://images.unsplash.com/photo-1553062407-98eeb64c6a62",
+      goalAmount: "500000",
+      currentAmount: "125000",
+      category: "Tech",
+      deadline: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000) // 30 days
+    });
+    */
+   // I'll keep it empty so I don't break FK constraints if the user table logic changes.
+   // The user can create the first project.
+  }
 }

@@ -1,18 +1,85 @@
-import { sql } from "drizzle-orm";
-import { pgTable, text, varchar } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, boolean, timestamp, numeric } from "drizzle-orm/pg-core";
+import { relations } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
+// Import auth models
+export * from "./models/auth";
+import { users } from "./models/auth";
 
-export const users = pgTable("users", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  username: text("username").notNull().unique(),
-  password: text("password").notNull(),
+// === TABLE DEFINITIONS ===
+
+export const projects = pgTable("projects", {
+  id: serial("id").primaryKey(),
+  creatorId: text("creator_id").notNull().references(() => users.id),
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  imageUrl: text("image_url").notNull(),
+  goalAmount: numeric("goal_amount").notNull(),
+  currentAmount: numeric("current_amount").default("0").notNull(),
+  category: text("category").notNull(), // e.g. "Tech", "Film", "Social"
+  status: text("status").default("active").notNull(), // active, completed, cancelled
+  deadline: timestamp("deadline").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
 });
 
-export const insertUserSchema = createInsertSchema(users).pick({
-  username: true,
-  password: true,
+export const pledges = pgTable("pledges", {
+  id: serial("id").primaryKey(),
+  projectId: integer("project_id").notNull().references(() => projects.id),
+  backerId: text("backer_id").notNull().references(() => users.id),
+  amount: numeric("amount").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
 });
 
-export type InsertUser = z.infer<typeof insertUserSchema>;
-export type User = typeof users.$inferSelect;
+// === RELATIONS ===
+
+export const projectsRelations = relations(projects, ({ one, many }) => ({
+  creator: one(users, {
+    fields: [projects.creatorId],
+    references: [users.id],
+  }),
+  pledges: many(pledges),
+}));
+
+export const pledgesRelations = relations(pledges, ({ one }) => ({
+  project: one(projects, {
+    fields: [pledges.projectId],
+    references: [projects.id],
+  }),
+  backer: one(users, {
+    fields: [pledges.backerId],
+    references: [users.id],
+  }),
+}));
+
+// === BASE SCHEMAS ===
+
+export const insertProjectSchema = createInsertSchema(projects).omit({ 
+  id: true, 
+  creatorId: true,
+  currentAmount: true, 
+  createdAt: true,
+  status: true 
+});
+
+export const insertPledgeSchema = createInsertSchema(pledges).omit({ 
+  id: true, 
+  createdAt: true,
+  backerId: true 
+});
+
+// === EXPLICIT API CONTRACT TYPES ===
+
+export type Project = typeof projects.$inferSelect;
+export type InsertProject = z.infer<typeof insertProjectSchema>;
+export type Pledge = typeof pledges.$inferSelect;
+export type InsertPledge = z.infer<typeof insertPledgeSchema>;
+
+export type CreateProjectRequest = InsertProject;
+export type CreatePledgeRequest = InsertPledge;
+
+export type ProjectResponse = Project & { 
+  creatorName?: string; 
+  creatorImage?: string; 
+};
+
+export type ProjectListResponse = ProjectResponse[];
