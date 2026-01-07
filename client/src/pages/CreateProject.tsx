@@ -18,14 +18,20 @@ import { useEffect } from "react";
 
 // Extend the schema for the form validation
 const formSchema = insertProjectSchema.extend({
-  goalAmount: z.string().refine(
-    (val) => !isNaN(Number(val)) && Number(val) >= 100,
-    { message: "Goal must be at least ₹100" }
+  goalAmount: z.preprocess(
+    (val) => String(val).trim(),
+    z.string().refine(
+      (val) => !isNaN(Number(val)) && Number(val) >= 100,
+      { message: "Goal must be at least ₹100" }
+    )
   ),
   imageUrl: z.string().url("Please enter a valid image URL"),
-  deadline: z.coerce.date().refine(
-    (date) => date > new Date(),
-    { message: "Deadline must be in the future" }
+  deadline: z.preprocess(
+    (val) => (typeof val === "string" ? new Date(val) : val),
+    z.date().refine(
+      (date) => !isNaN(date.getTime()) && date > new Date(),
+      { message: "Deadline must be a valid future date" }
+    )
   ),
 });
 
