@@ -18,7 +18,10 @@ import { useEffect } from "react";
 
 // Extend the schema for the form validation
 const formSchema = insertProjectSchema.extend({
-  goalAmount: z.coerce.number().min(100, "Goal must be at least ₹100"),
+  goalAmount: z.string().refine(
+    (val) => !isNaN(Number(val)) && Number(val) >= 100,
+    { message: "Goal must be at least ₹100" }
+  ),
   imageUrl: z.string().url("Please enter a valid image URL"),
   deadline: z.coerce.date().refine(
     (date) => date > new Date(),
@@ -41,7 +44,7 @@ export default function CreateProject() {
       description: "",
       category: "",
       imageUrl: "",
-      goalAmount: "" as any,
+      goalAmount: "",
       deadline: undefined,
     },
   });
