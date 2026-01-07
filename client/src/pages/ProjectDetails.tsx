@@ -1,12 +1,14 @@
 import { useParams, Link } from "wouter";
 import { useProject, usePledgeProject } from "@/hooks/use-projects";
 import { useAuth } from "@/hooks/use-auth";
+import { useQuery } from "@tanstack/react-query";
 import { Navbar } from "@/components/Navbar";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { 
   Dialog, 
@@ -16,9 +18,10 @@ import {
   DialogTrigger,
   DialogDescription
 } from "@/components/ui/dialog";
-import { Calendar, Tag, Share2, AlertCircle, CheckCircle2, ShieldCheck, ShieldAlert } from "lucide-react";
+import { Calendar, Tag, Share2, AlertCircle, CheckCircle2, ShieldCheck, ShieldAlert, Clock, Gift } from "lucide-react";
 import { useState } from "react";
 import { format } from "date-fns";
+import type { RewardTier } from "@shared/schema";
 
 export default function ProjectDetails() {
   const { id } = useParams();
@@ -27,8 +30,14 @@ export default function ProjectDetails() {
   const { isAuthenticated } = useAuth();
   const pledgeMutation = usePledgeProject();
   
+  const { data: rewardTiers = [] } = useQuery<RewardTier[]>({
+    queryKey: ['/api/projects', projectId, 'tiers'],
+    enabled: !!projectId,
+  });
+  
   const [pledgeAmount, setPledgeAmount] = useState("");
   const [isPledgeDialogOpen, setIsPledgeDialogOpen] = useState(false);
+  const isPending = project?.status === "pending_approval";
 
   if (isLoading) {
     return (
@@ -84,11 +93,28 @@ export default function ProjectDetails() {
       <Navbar />
       
       <main className="container-custom py-12">
+        {isPending && (
+          <div className="mb-6 p-4 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl flex items-center gap-3">
+            <Clock className="w-6 h-6 text-amber-600 dark:text-amber-400 flex-shrink-0" />
+            <div>
+              <p className="font-semibold text-amber-800 dark:text-amber-200">Pending Approval</p>
+              <p className="text-sm text-amber-700 dark:text-amber-300">
+                This project is under review and not yet accepting contributions.
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Header */}
         <div className="mb-8 max-w-4xl">
-          <div className="flex items-center gap-3 text-sm font-medium text-primary mb-4">
+          <div className="flex items-center gap-3 text-sm font-medium text-primary mb-4 flex-wrap">
             <Tag className="w-4 h-4" />
             <span>{project.category}</span>
+            {isPending && (
+              <Badge variant="outline" className="bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-300">
+                <Clock className="w-3 h-3 mr-1" /> Pending Approval
+              </Badge>
+            )}
           </div>
           <h1 className="text-4xl md:text-5xl font-display font-bold text-secondary leading-tight">
             {project.title}
@@ -112,9 +138,7 @@ export default function ProjectDetails() {
             <div className="prose prose-lg dark:prose-invert max-w-none">
               <h3 className="font-display font-bold text-2xl">About this project</h3>
               <p className="text-muted-foreground leading-relaxed">
-                {/* This would ideally be rich text content */}
-                This is a detailed description of the project. Creators can explain their vision, roadmap, and risks here.
-                We believe in transparency and connecting directly with our community.
+                {project.description}
               </p>
               <div className="bg-secondary/5 p-6 rounded-xl border border-border mt-8">
                 <h4 className="font-bold flex items-center gap-2">
@@ -126,6 +150,41 @@ export default function ProjectDetails() {
                 </p>
               </div>
             </div>
+
+            {/* Reward Tiers */}
+            {rewardTiers.length > 0 && (
+              <div className="space-y-6">
+                <h3 className="font-display font-bold text-2xl flex items-center gap-2">
+                  <Gift className="w-6 h-6 text-primary" /> Reward Tiers
+                </h3>
+                <div className="space-y-4">
+                  {rewardTiers.map((tier) => (
+                    <Card key={tier.id} className="p-6 border-border/50 hover:border-primary/30 transition-colors">
+                      <div className="flex items-start justify-between gap-4 flex-wrap">
+                        <div className="flex-1">
+                          <div className="flex items-center gap-2 mb-2 flex-wrap">
+                            <h4 className="font-bold text-lg text-secondary">{tier.title}</h4>
+                            {tier.maxBackers && (
+                              <Badge variant="outline" className="text-xs">
+                                {tier.currentBackers}/{tier.maxBackers} claimed
+                              </Badge>
+                            )}
+                          </div>
+                          <p className="text-muted-foreground mb-3">{tier.description}</p>
+                          <p className="text-xs text-muted-foreground flex items-center gap-1">
+                            <Calendar className="w-3 h-3" /> Est. delivery: {tier.estimatedDelivery}
+                          </p>
+                        </div>
+                        <div className="text-right flex-shrink-0">
+                          <p className="text-2xl font-bold text-primary">₹{Number(tier.amount).toLocaleString()}</p>
+                          <p className="text-xs text-muted-foreground">or more</p>
+                        </div>
+                      </div>
+                    </Card>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Sidebar (Funding Stats + Actions) */}
@@ -135,12 +194,12 @@ export default function ProjectDetails() {
               <div className="flex items-center gap-4 p-4 rounded-xl bg-white dark:bg-slate-900 border border-border shadow-sm">
                 <Avatar className="h-12 w-12 border-2 border-white shadow-md">
                   <AvatarFallback className="bg-primary text-white font-bold text-lg">
-                    {project.creatorName?.charAt(0) || "C"}
+                    {(project as any).creatorName?.charAt(0) || "C"}
                   </AvatarFallback>
                 </Avatar>
                 <div className="flex-1">
                   <p className="text-xs text-muted-foreground uppercase tracking-wider font-bold">Created by</p>
-                  <p className="font-bold text-secondary">{project.creatorName || "Anonymous Creator"}</p>
+                  <p className="font-bold text-secondary">{(project as any).creatorName || "Anonymous Creator"}</p>
                 </div>
                 {(project as any).creatorVerified ? (
                   <div className="flex items-center gap-1 px-2 py-1 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300 rounded-full text-xs font-semibold" data-testid="badge-verified">
@@ -188,8 +247,9 @@ export default function ProjectDetails() {
                         size="lg" 
                         className="w-full text-lg py-6 font-bold rounded-xl shadow-lg shadow-primary/25 hover:shadow-primary/40 hover:-translate-y-0.5 transition-all"
                         disabled={project.status !== 'active'}
+                        data-testid="button-support-project"
                       >
-                        Support this Project
+                        {isPending ? "Awaiting Approval" : "Support this Project"}
                       </Button>
                     </DialogTrigger>
                     <DialogContent className="sm:max-w-md">

@@ -2,7 +2,8 @@ import { Link } from "wouter";
 import { type ProjectResponse } from "@shared/schema";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { CalendarClock, IndianRupee, ShieldCheck } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { CalendarClock, IndianRupee, ShieldCheck, Clock } from "lucide-react";
 
 interface ProjectCardProps {
   project: ProjectResponse;
@@ -11,6 +12,7 @@ interface ProjectCardProps {
 export function ProjectCard({ project }: ProjectCardProps) {
   const percentFunded = Math.min(100, Math.round((Number(project.currentAmount) / Number(project.goalAmount)) * 100));
   const daysLeft = Math.max(0, Math.ceil((new Date(project.deadline).getTime() - Date.now()) / (1000 * 60 * 60 * 24)));
+  const isPending = project.status === "pending_approval";
 
   return (
     <Link href={`/projects/${project.id}`}>
@@ -22,7 +24,14 @@ export function ProjectCard({ project }: ProjectCardProps) {
               alt={project.title}
               className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
             />
-            <div className="absolute top-3 left-3 flex items-center gap-2">
+            {isPending && (
+              <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
+                <Badge variant="outline" className="bg-amber-500/90 text-white border-amber-400 text-sm px-3 py-1">
+                  <Clock className="w-3 h-3 mr-1" /> Pending Approval
+                </Badge>
+              </div>
+            )}
+            <div className="absolute top-3 left-3 flex items-center gap-2 flex-wrap">
               <span className="px-3 py-1 text-xs font-bold uppercase tracking-wider bg-white/90 backdrop-blur text-secondary rounded-full shadow-sm">
                 {project.category}
               </span>
