@@ -76,6 +76,45 @@ export const projectComments = pgTable("project_comments", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Payment Transactions - tracks Razorpay orders and payments
+export const PAYMENT_STATUSES = ["pending", "authorized", "captured", "failed", "refunded"] as const;
+export type PaymentStatus = typeof PAYMENT_STATUSES[number];
+
+export const paymentTransactions = pgTable("payment_transactions", {
+  id: serial("id").primaryKey(),
+  pledgeId: integer("pledge_id").references(() => pledges.id),
+  projectId: integer("project_id").notNull().references(() => projects.id),
+  backerId: text("backer_id").notNull().references(() => users.id),
+  razorpayOrderId: text("razorpay_order_id").unique(),
+  razorpayPaymentId: text("razorpay_payment_id"),
+  razorpaySignature: text("razorpay_signature"),
+  amount: numeric("amount").notNull(),
+  currency: text("currency").default("INR").notNull(),
+  status: text("status").default("pending").notNull(), // pending, authorized, captured, failed, refunded
+  paymentMethod: text("payment_method"), // upi, card, netbanking, wallet
+  errorCode: text("error_code"),
+  errorDescription: text("error_description"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Creator Payouts - tracks payouts to creators after campaign success
+export const PAYOUT_STATUSES = ["pending", "processing", "processed", "failed"] as const;
+export type PayoutStatus = typeof PAYOUT_STATUSES[number];
+
+export const creatorPayouts = pgTable("creator_payouts", {
+  id: serial("id").primaryKey(),
+  projectId: integer("project_id").notNull().references(() => projects.id),
+  creatorId: text("creator_id").notNull().references(() => users.id),
+  razorpayPayoutId: text("razorpay_payout_id"),
+  grossAmount: numeric("gross_amount").notNull(), // Total raised
+  platformFee: numeric("platform_fee").notNull(), // 5% platform fee
+  gstAmount: numeric("gst_amount").notNull(), // 18% GST on platform fee
+  netAmount: numeric("net_amount").notNull(), // Amount to creator
+  status: text("status").default("pending").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // Creator Verification (Basic KYC)
 export const creatorVerifications = pgTable("creator_verifications", {
   id: serial("id").primaryKey(),
@@ -154,6 +193,32 @@ export const projectCommentsRelations = relations(projectComments, ({ one }) => 
   parent: one(projectComments, {
     fields: [projectComments.parentId],
     references: [projectComments.id],
+  }),
+}));
+
+export const paymentTransactionsRelations = relations(paymentTransactions, ({ one }) => ({
+  pledge: one(pledges, {
+    fields: [paymentTransactions.pledgeId],
+    references: [pledges.id],
+  }),
+  project: one(projects, {
+    fields: [paymentTransactions.projectId],
+    references: [projects.id],
+  }),
+  backer: one(users, {
+    fields: [paymentTransactions.backerId],
+    references: [users.id],
+  }),
+}));
+
+export const creatorPayoutsRelations = relations(creatorPayouts, ({ one }) => ({
+  project: one(projects, {
+    fields: [creatorPayouts.projectId],
+    references: [projects.id],
+  }),
+  creator: one(users, {
+    fields: [creatorPayouts.creatorId],
+    references: [users.id],
   }),
 }));
 
@@ -265,3 +330,25 @@ export type PledgeWithDetails = Pledge & {
   tierDescription: string;
   estimatedDelivery: string;
 };
+
+// Payment types
+export type PaymentTransaction = typeof paymentTransactions.$inferSelect;
+export type CreatorPayout = typeof creatorPayouts.$inferSelect;
+
+// Razorpay order creation request
+export const createPaymentOrderSchema = z.object({
+  projectId: z.number(),
+  rewardTierId: z.number(),
+  amount: z.string(),
+});
+
+export type CreatePaymentOrderRequest = z.infer<typeof createPaymentOrderSchema>;
+
+// Razorpay payment verification request
+export const verifyPaymentSchema = z.object({
+  razorpayOrderId: z.string(),
+  razorpayPaymentId: z.string(),
+  razorpaySignature: z.string(),
+});
+
+export type VerifyPaymentRequest = z.infer<typeof verifyPaymentSchema>;
