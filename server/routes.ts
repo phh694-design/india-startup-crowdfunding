@@ -55,12 +55,17 @@ export async function registerRoutes(
         });
       }
       
+      // Create project with status "pending_approval"
       const project = await storage.createProject({
-        ...input,
+        ...input.project,
         creatorId,
+        status: "pending_approval",
       });
       
-      res.status(201).json(project);
+      // Create reward tiers
+      const tiers = await storage.createRewardTiers(project.id, input.rewardTiers);
+      
+      res.status(201).json({ ...project, rewardTiers: tiers });
     } catch (err) {
       if (err instanceof z.ZodError) {
         return res.status(400).json({
@@ -70,6 +75,17 @@ export async function registerRoutes(
       }
       throw err;
     }
+  });
+
+  // Get reward tiers for a project
+  app.get(api.projects.rewardTiers.path, async (req, res) => {
+    const projectId = Number(req.params.id);
+    const project = await storage.getProject(projectId);
+    if (!project) {
+      return res.status(404).json({ message: "Project not found" });
+    }
+    const tiers = await storage.getRewardTiers(projectId);
+    res.json(tiers);
   });
 
   app.post(api.projects.pledge.path, isAuthenticated, async (req, res) => {

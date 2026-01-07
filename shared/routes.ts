@@ -1,11 +1,38 @@
 import { z } from 'zod';
-import { insertProjectSchema, insertPledgeSchema, insertCreatorVerificationSchema, projects, pledges, creatorVerifications } from './schema';
+import { insertProjectSchema, insertPledgeSchema, insertCreatorVerificationSchema, insertRewardTierSchema, projects, pledges, creatorVerifications, rewardTiers } from './schema';
 
-// Extended project schema that accepts date strings from JSON
+// Validation constants
+export const PROJECT_VALIDATION = {
+  MIN_DESCRIPTION_LENGTH: 100,
+  MAX_DEADLINE_DAYS: 60,
+  MIN_REWARD_TIERS: 1,
+} as const;
+
+// Extended project schema with validation rules
 const createProjectInputSchema = insertProjectSchema.extend({
+  description: z.string().min(
+    PROJECT_VALIDATION.MIN_DESCRIPTION_LENGTH, 
+    `Description must be at least ${PROJECT_VALIDATION.MIN_DESCRIPTION_LENGTH} characters`
+  ),
   deadline: z.preprocess(
     (val) => (typeof val === "string" ? new Date(val) : val),
-    z.date()
+    z.date().refine(
+      (date) => {
+        const maxDate = new Date();
+        maxDate.setDate(maxDate.getDate() + PROJECT_VALIDATION.MAX_DEADLINE_DAYS);
+        return date <= maxDate;
+      },
+      { message: `Deadline cannot exceed ${PROJECT_VALIDATION.MAX_DEADLINE_DAYS} days from today` }
+    )
+  ),
+});
+
+// Full project creation input with reward tiers
+const createProjectWithTiersInputSchema = z.object({
+  project: createProjectInputSchema,
+  rewardTiers: z.array(insertRewardTierSchema).min(
+    PROJECT_VALIDATION.MIN_REWARD_TIERS,
+    `At least ${PROJECT_VALIDATION.MIN_REWARD_TIERS} reward tier is required`
   ),
 });
 
@@ -55,11 +82,19 @@ export const api = {
     create: {
       method: 'POST' as const,
       path: '/api/projects',
-      input: createProjectInputSchema,
+      input: createProjectWithTiersInputSchema,
       responses: {
-        201: z.custom<typeof projects.$inferSelect>(),
+        201: z.custom<typeof projects.$inferSelect & { rewardTiers: typeof rewardTiers.$inferSelect[] }>(),
         400: errorSchemas.validation,
         401: errorSchemas.unauthorized,
+      },
+    },
+    rewardTiers: {
+      method: 'GET' as const,
+      path: '/api/projects/:id/tiers',
+      responses: {
+        200: z.array(z.custom<typeof rewardTiers.$inferSelect>()),
+        404: errorSchemas.notFound,
       },
     },
     pledge: {

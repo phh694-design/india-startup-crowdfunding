@@ -3,9 +3,10 @@ import { useCreateProject } from "@/hooks/use-projects";
 import { useAuth } from "@/hooks/use-auth";
 import { useVerificationStatus } from "@/hooks/use-verification";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm } from "react-hook-form";
+import { useForm, useFieldArray } from "react-hook-form";
 import { z } from "zod";
-import { insertProjectSchema } from "@shared/schema";
+import { insertProjectSchema, insertRewardTierSchema } from "@shared/schema";
+import { PROJECT_VALIDATION } from "@shared/routes";
 import { useLocation, Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,25 +14,44 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2, Rocket, UploadCloud, ShieldAlert } from "lucide-react";
-import { useEffect } from "react";
+import { Loader2, Rocket, UploadCloud, ShieldAlert, Plus, Trash2, Gift, Clock } from "lucide-react";
+import { useEffect, useState } from "react";
 
-// Extend the schema for the form validation
-const formSchema = insertProjectSchema.extend({
-  goalAmount: z.preprocess(
-    (val) => String(val).trim(),
-    z.string().refine(
-      (val) => !isNaN(Number(val)) && Number(val) >= 100,
-      { message: "Goal must be at least ₹100" }
-    )
+const rewardTierSchema = z.object({
+  title: z.string().min(1, "Title is required"),
+  description: z.string().min(1, "Description is required"),
+  amount: z.string().refine(
+    (val) => !isNaN(Number(val)) && Number(val) >= 1,
+    { message: "Amount must be at least ₹1" }
+  ),
+  estimatedDelivery: z.string().min(1, "Estimated delivery is required"),
+  maxBackers: z.string().optional(),
+});
+
+const formSchema = z.object({
+  title: z.string().min(1, "Title is required"),
+  description: z.string().min(
+    PROJECT_VALIDATION.MIN_DESCRIPTION_LENGTH,
+    `Description must be at least ${PROJECT_VALIDATION.MIN_DESCRIPTION_LENGTH} characters`
+  ),
+  category: z.string().min(1, "Category is required"),
+  goalAmount: z.string().refine(
+    (val) => !isNaN(Number(val)) && Number(val) >= 100,
+    { message: "Goal must be at least ₹100" }
   ),
   imageUrl: z.string().url("Please enter a valid image URL"),
-  deadline: z.preprocess(
-    (val) => (typeof val === "string" ? new Date(val) : val),
-    z.date().refine(
-      (date) => !isNaN(date.getTime()) && date > new Date(),
-      { message: "Deadline must be a valid future date" }
-    )
+  deadline: z.string().refine(
+    (val) => {
+      const date = new Date(val);
+      const maxDate = new Date();
+      maxDate.setDate(maxDate.getDate() + PROJECT_VALIDATION.MAX_DEADLINE_DAYS);
+      return !isNaN(date.getTime()) && date > new Date() && date <= maxDate;
+    },
+    { message: `Deadline must be within ${PROJECT_VALIDATION.MAX_DEADLINE_DAYS} days from today` }
+  ),
+  rewardTiers: z.array(rewardTierSchema).min(
+    PROJECT_VALIDATION.MIN_REWARD_TIERS,
+    `At least ${PROJECT_VALIDATION.MIN_REWARD_TIERS} reward tier is required`
   ),
 });
 
@@ -42,6 +62,7 @@ export default function CreateProject() {
   const { data: verificationStatus, isLoading: verificationLoading } = useVerificationStatus();
   const [, setLocation] = useLocation();
   const createMutation = useCreateProject();
+  const [descLength, setDescLength] = useState(0);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
@@ -51,11 +72,16 @@ export default function CreateProject() {
       category: "",
       imageUrl: "",
       goalAmount: "",
-      deadline: undefined,
+      deadline: "",
+      rewardTiers: [],
     },
   });
 
-  // Redirect if not logged in
+  const { fields, append, remove } = useFieldArray({
+    control: form.control,
+    name: "rewardTiers",
+  });
+
   useEffect(() => {
     if (!authLoading && !isAuthenticated) {
       window.location.href = "/api/login";
@@ -63,7 +89,25 @@ export default function CreateProject() {
   }, [isAuthenticated, authLoading]);
 
   const onSubmit = (data: FormValues) => {
-    createMutation.mutate(data, {
+    const payload = {
+      project: {
+        title: data.title,
+        description: data.description,
+        category: data.category,
+        goalAmount: data.goalAmount,
+        imageUrl: data.imageUrl,
+        deadline: new Date(data.deadline),
+      },
+      rewardTiers: data.rewardTiers.map(tier => ({
+        title: tier.title,
+        description: tier.description,
+        amount: tier.amount,
+        estimatedDelivery: tier.estimatedDelivery,
+        maxBackers: tier.maxBackers ? Number(tier.maxBackers) : null,
+      })),
+    };
+    
+    createMutation.mutate(payload as any, {
       onSuccess: () => {
         setLocation("/dashboard");
       },
@@ -79,6 +123,16 @@ export default function CreateProject() {
   }
 
   const isVerified = verificationStatus?.isVerified ?? false;
+
+  const addRewardTier = () => {
+    append({
+      title: "",
+      description: "",
+      amount: "",
+      estimatedDelivery: "",
+      maxBackers: "",
+    });
+  };
 
   return (
     <div className="min-h-screen bg-secondary/5 font-body pb-20">
@@ -97,7 +151,7 @@ export default function CreateProject() {
               <div className="text-center sm:text-left flex-1">
                 <p className="font-semibold text-amber-800 dark:text-amber-200">Verification Required</p>
                 <p className="text-sm text-amber-700 dark:text-amber-300 mt-1">
-                  You must complete basic creator verification before launching a project. This helps build trust with your supporters.
+                  You must complete basic creator verification before launching a project.
                 </p>
               </div>
               <Link href="/verification">
@@ -109,20 +163,18 @@ export default function CreateProject() {
           </Card>
         )}
 
-        <Card className="border-border/50 shadow-xl bg-white/80 backdrop-blur-sm">
-          <CardHeader className="border-b border-border/50 bg-secondary/5">
-            <CardTitle className="flex items-center gap-2">
-              <Rocket className="w-5 h-5 text-primary" /> Project Details
-            </CardTitle>
-            <CardDescription>
-              Fill in the details carefully. A compelling story attracts more supporters.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="p-8">
-            <Form {...form}>
-              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
-                
-                {/* Title */}
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
+            <Card className="border-border/50 shadow-xl bg-white/80 dark:bg-card backdrop-blur-sm">
+              <CardHeader className="border-b border-border/50 bg-secondary/5">
+                <CardTitle className="flex items-center gap-2">
+                  <Rocket className="w-5 h-5 text-primary" /> Project Details
+                </CardTitle>
+                <CardDescription>
+                  Fill in the details carefully. A compelling story attracts more supporters.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="p-8 space-y-8">
                 <FormField
                   control={form.control}
                   name="title"
@@ -130,15 +182,13 @@ export default function CreateProject() {
                     <FormItem>
                       <FormLabel className="text-base font-semibold">Project Title</FormLabel>
                       <FormControl>
-                        <Input placeholder="e.g. Eco-Friendly Water Bottle" className="h-12 text-lg" {...field} />
+                        <Input placeholder="e.g. Eco-Friendly Water Bottle" className="h-12 text-lg" {...field} data-testid="input-title" />
                       </FormControl>
-                      <FormDescription>Make it catchy and descriptive.</FormDescription>
                       <FormMessage />
                     </FormItem>
                   )}
                 />
 
-                {/* Category & Goal Row */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <FormField
                     control={form.control}
@@ -148,7 +198,7 @@ export default function CreateProject() {
                         <FormLabel className="text-base font-semibold">Category</FormLabel>
                         <Select onValueChange={field.onChange} defaultValue={field.value}>
                           <FormControl>
-                            <SelectTrigger className="h-12">
+                            <SelectTrigger className="h-12" data-testid="select-category">
                               <SelectValue placeholder="Select a category" />
                             </SelectTrigger>
                           </FormControl>
@@ -170,7 +220,7 @@ export default function CreateProject() {
                       <FormItem>
                         <FormLabel className="text-base font-semibold">Goal Amount (₹)</FormLabel>
                         <FormControl>
-                          <Input type="number" placeholder="50000" className="h-12" {...field} />
+                          <Input type="number" placeholder="50000" className="h-12" {...field} data-testid="input-goal" />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -178,18 +228,27 @@ export default function CreateProject() {
                   />
                 </div>
 
-                {/* Description */}
                 <FormField
                   control={form.control}
                   name="description"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel className="text-base font-semibold">Description</FormLabel>
+                      <FormLabel className="text-base font-semibold">
+                        Description 
+                        <span className={`ml-2 text-sm font-normal ${descLength < PROJECT_VALIDATION.MIN_DESCRIPTION_LENGTH ? 'text-amber-600' : 'text-green-600'}`}>
+                          ({descLength}/{PROJECT_VALIDATION.MIN_DESCRIPTION_LENGTH} min characters)
+                        </span>
+                      </FormLabel>
                       <FormControl>
                         <Textarea 
-                          placeholder="Tell us about your project..." 
+                          placeholder="Tell us about your project in detail..." 
                           className="min-h-[150px] resize-y text-base" 
-                          {...field} 
+                          {...field}
+                          onChange={(e) => {
+                            field.onChange(e);
+                            setDescLength(e.target.value.length);
+                          }}
+                          data-testid="input-description"
                         />
                       </FormControl>
                       <FormMessage />
@@ -197,7 +256,6 @@ export default function CreateProject() {
                   )}
                 />
 
-                {/* Image URL (Stock for now) */}
                 <FormField
                   control={form.control}
                   name="imageUrl"
@@ -206,78 +264,207 @@ export default function CreateProject() {
                       <FormLabel className="text-base font-semibold">Cover Image URL</FormLabel>
                       <div className="flex gap-4">
                         <FormControl>
-                          <Input placeholder="https://..." className="h-12 flex-1" {...field} />
+                          <Input placeholder="https://..." className="h-12 flex-1" {...field} data-testid="input-image" />
                         </FormControl>
                         <Button type="button" variant="outline" className="h-12 px-4" onClick={() => {
-                          // Insert a stock Unsplash image for demo purposes
                           form.setValue("imageUrl", "https://images.unsplash.com/photo-1555596873-fa7b2ee7a01d?auto=format&fit=crop&w=800&q=80");
                         }}>
                           <UploadCloud className="w-4 h-4 mr-2" /> Use Stock
                         </Button>
                       </div>
-                      <FormDescription>
-                        {/* Descriptive comment for Unsplash URL */}
-                        {/* tech workspace laptop creative */}
-                        Use an image URL. For demo, click "Use Stock".
-                      </FormDescription>
                       <FormMessage />
                     </FormItem>
                   )}
                 />
 
-                {/* Deadline */}
                 <FormField
                   control={form.control}
                   name="deadline"
                   render={({ field }) => (
                     <FormItem className="flex flex-col">
-                      <FormLabel className="text-base font-semibold">Deadline</FormLabel>
+                      <FormLabel className="text-base font-semibold">
+                        Deadline
+                        <span className="ml-2 text-sm font-normal text-muted-foreground">
+                          (max {PROJECT_VALIDATION.MAX_DEADLINE_DAYS} days)
+                        </span>
+                      </FormLabel>
                       <FormControl>
                         <Input 
                           type="date" 
                           className="h-12 w-full" 
-                          onChange={(e) => field.onChange(new Date(e.target.value))}
-                          // Basic date string formatting for input value
-                          value={field.value ? new Date(field.value).toISOString().split('T')[0] : ''}
+                          {...field}
+                          data-testid="input-deadline"
                         />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}
                 />
+              </CardContent>
+            </Card>
 
-                {/* Creator Agreement */}
-                <div className="bg-amber-50 dark:bg-amber-950/30 p-4 rounded-lg border border-amber-200/50 dark:border-amber-800/30">
-                  <p className="text-xs text-amber-800 dark:text-amber-200 leading-relaxed">
-                    <strong>Creator Agreement:</strong> By launching this project, you agree that this is a reward-based campaign. 
-                    You are responsible for delivering promised rewards to your supporters. 
-                    This platform does not facilitate equity offerings, profit-sharing, or investment returns. 
-                    Ensure your project complies with applicable Indian laws including consumer protection regulations.
+            <Card className="border-border/50 shadow-xl bg-white/80 dark:bg-card backdrop-blur-sm">
+              <CardHeader className="border-b border-border/50 bg-secondary/5">
+                <CardTitle className="flex items-center gap-2">
+                  <Gift className="w-5 h-5 text-primary" /> Reward Tiers
+                </CardTitle>
+                <CardDescription>
+                  Define the rewards supporters will receive at different pledge levels. At least 1 tier is required.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="p-8 space-y-6">
+                {fields.length === 0 && (
+                  <div className="text-center py-8 border-2 border-dashed border-border rounded-lg">
+                    <Gift className="w-12 h-12 mx-auto text-muted-foreground mb-3" />
+                    <p className="text-muted-foreground">No reward tiers yet. Add at least one to continue.</p>
+                  </div>
+                )}
+
+                {fields.map((field, index) => (
+                  <Card key={field.id} className="border-border/50 bg-secondary/5">
+                    <CardHeader className="pb-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <CardTitle className="text-lg">Tier {index + 1}</CardTitle>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => remove(index)}
+                          data-testid={`button-remove-tier-${index}`}
+                        >
+                          <Trash2 className="w-4 h-4 text-destructive" />
+                        </Button>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <FormField
+                          control={form.control}
+                          name={`rewardTiers.${index}.title`}
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Tier Name</FormLabel>
+                              <FormControl>
+                                <Input placeholder="e.g. Early Bird" {...field} data-testid={`input-tier-title-${index}`} />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        <FormField
+                          control={form.control}
+                          name={`rewardTiers.${index}.amount`}
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Minimum Pledge (₹)</FormLabel>
+                              <FormControl>
+                                <Input type="number" placeholder="500" {...field} data-testid={`input-tier-amount-${index}`} />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                      </div>
+                      <FormField
+                        control={form.control}
+                        name={`rewardTiers.${index}.description`}
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Reward Description</FormLabel>
+                            <FormControl>
+                              <Textarea 
+                                placeholder="Describe what supporters get at this tier..." 
+                                className="min-h-[80px]"
+                                {...field} 
+                                data-testid={`input-tier-description-${index}`}
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <FormField
+                          control={form.control}
+                          name={`rewardTiers.${index}.estimatedDelivery`}
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel className="flex items-center gap-1">
+                                <Clock className="w-3 h-3" /> Estimated Delivery
+                              </FormLabel>
+                              <FormControl>
+                                <Input placeholder="e.g. March 2026" {...field} data-testid={`input-tier-delivery-${index}`} />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        <FormField
+                          control={form.control}
+                          name={`rewardTiers.${index}.maxBackers`}
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Max Backers (optional)</FormLabel>
+                              <FormControl>
+                                <Input type="number" placeholder="Unlimited" {...field} data-testid={`input-tier-max-${index}`} />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full h-12"
+                  onClick={addRewardTier}
+                  data-testid="button-add-tier"
+                >
+                  <Plus className="w-4 h-4 mr-2" /> Add Reward Tier
+                </Button>
+
+                {form.formState.errors.rewardTiers?.root && (
+                  <p className="text-sm text-destructive text-center">
+                    {form.formState.errors.rewardTiers.root.message}
                   </p>
-                </div>
+                )}
+              </CardContent>
+            </Card>
 
-                <div className="pt-4">
-                  <Button 
-                    type="submit" 
-                    size="lg" 
-                    className="w-full h-14 text-lg font-bold shadow-lg shadow-primary/25"
-                    disabled={createMutation.isPending || !isVerified}
-                    data-testid="button-launch-project"
-                  >
-                    {createMutation.isPending ? (
-                      <><Loader2 className="mr-2 h-5 w-5 animate-spin" /> Launching...</>
-                    ) : !isVerified ? (
-                      "Complete Verification to Launch"
-                    ) : (
-                      "Launch Project"
-                    )}
-                  </Button>
-                </div>
+            <Card className="border-amber-200/50 bg-amber-50 dark:bg-amber-950/20 dark:border-amber-800/30">
+              <CardContent className="p-4">
+                <p className="text-xs text-amber-800 dark:text-amber-200 leading-relaxed">
+                  <strong>Creator Agreement:</strong> By launching this project, you agree that this is a reward-based campaign. 
+                  You are responsible for delivering promised rewards to your supporters. 
+                  This platform does not facilitate equity offerings, profit-sharing, or investment returns. 
+                  Projects require admin approval before going live.
+                </p>
+              </CardContent>
+            </Card>
 
-              </form>
-            </Form>
-          </CardContent>
-        </Card>
+            <Button 
+              type="submit" 
+              size="lg" 
+              className="w-full h-14 text-lg font-bold shadow-lg shadow-primary/25"
+              disabled={createMutation.isPending || !isVerified || fields.length === 0}
+              data-testid="button-launch-project"
+            >
+              {createMutation.isPending ? (
+                <><Loader2 className="mr-2 h-5 w-5 animate-spin" /> Submitting for Approval...</>
+              ) : !isVerified ? (
+                "Complete Verification to Launch"
+              ) : fields.length === 0 ? (
+                "Add at least 1 Reward Tier"
+              ) : (
+                "Submit for Approval"
+              )}
+            </Button>
+          </form>
+        </Form>
       </div>
     </div>
   );

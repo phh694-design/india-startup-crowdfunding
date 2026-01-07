@@ -1,10 +1,11 @@
 import { db } from "./db";
 import {
-  users, projects, pledges, creatorVerifications,
+  users, projects, pledges, creatorVerifications, rewardTiers,
   type User, type InsertUser,
   type Project, type InsertProject,
   type Pledge, type InsertPledge,
   type CreatorVerification, type InsertCreatorVerification,
+  type RewardTier, type InsertRewardTier,
   type CreateProjectRequest
 } from "@shared/schema";
 import { eq, like, desc, sql } from "drizzle-orm";
@@ -16,6 +17,11 @@ export interface IStorage {
   getProjects(category?: string, search?: string): Promise<Project[]>;
   getProject(id: number): Promise<Project | undefined>;
   createProject(project: InsertProject & { creatorId: string }): Promise<Project>;
+  updateProjectStatus(projectId: number, status: string): Promise<Project | undefined>;
+  
+  // Reward Tiers
+  getRewardTiers(projectId: number): Promise<RewardTier[]>;
+  createRewardTiers(projectId: number, tiers: InsertRewardTier[]): Promise<RewardTier[]>;
   
   // Pledges
   createPledge(pledge: InsertPledge & { backerId: string }): Promise<Pledge>;
@@ -50,6 +56,25 @@ export class DatabaseStorage implements IStorage {
   async createProject(project: InsertProject & { creatorId: string }): Promise<Project> {
     const [newProject] = await db.insert(projects).values(project).returning();
     return newProject;
+  }
+
+  async updateProjectStatus(projectId: number, status: string): Promise<Project | undefined> {
+    const [updated] = await db
+      .update(projects)
+      .set({ status })
+      .where(eq(projects.id, projectId))
+      .returning();
+    return updated;
+  }
+
+  async getRewardTiers(projectId: number): Promise<RewardTier[]> {
+    return await db.select().from(rewardTiers).where(eq(rewardTiers.projectId, projectId));
+  }
+
+  async createRewardTiers(projectId: number, tiers: InsertRewardTier[]): Promise<RewardTier[]> {
+    if (tiers.length === 0) return [];
+    const tiersWithProjectId = tiers.map(tier => ({ ...tier, projectId }));
+    return await db.insert(rewardTiers).values(tiersWithProjectId).returning();
   }
 
   async createPledge(pledge: InsertPledge & { backerId: string }): Promise<Pledge> {
