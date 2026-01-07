@@ -48,6 +48,23 @@ Preferred communication style: Simple, everyday language.
 - **API**: GET/POST /api/verification, GET /api/verification/status
 - **Note**: This is basic verification only - no document upload at this stage. For payouts above ₹50,000, additional KYC may be required per RBI guidelines
 
+### Project Approval Workflow
+- **Status Workflow**: `pending_approval` → `active` → `completed`/`cancelled`
+- **Validation Rules**:
+  - Description must be at least 100 characters
+  - Deadline cannot exceed 60 days from today
+  - At least 1 reward tier is required
+- **Admin Approval**: New projects default to "pending_approval" status and require manual admin approval before going live
+- **UI Indicators**: "Pending Approval" badge shown on project cards and detail pages for unapproved projects
+- **Pledge Protection**: Backend blocks pledges for projects not in "active" status
+
+### Reward Tiers
+- **Table**: `rewardTiers` stores pledge levels with rewards
+- **Fields**: title, description, amount, estimatedDelivery, maxBackers (optional), currentBackers
+- **Flow**: Creators define reward tiers during project creation
+- **API**: GET /api/projects/:id/tiers returns reward tiers for a project
+- **Display**: Reward tiers shown on project detail pages with pledge amounts and estimated delivery dates
+
 ### Build System
 - **Development**: tsx for running TypeScript directly, Vite dev server with HMR
 - **Production**: esbuild bundles server code, Vite builds client to dist/public
