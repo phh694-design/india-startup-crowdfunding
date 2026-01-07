@@ -20,7 +20,10 @@ import { useEffect } from "react";
 const formSchema = insertProjectSchema.extend({
   goalAmount: z.coerce.number().min(100, "Goal must be at least ₹100"),
   imageUrl: z.string().url("Please enter a valid image URL"),
-  deadline: z.coerce.date().min(new Date(), "Deadline must be in the future"),
+  deadline: z.coerce.date().refine(
+    (date) => date > new Date(),
+    { message: "Deadline must be in the future" }
+  ),
 });
 
 type FormValues = z.infer<typeof formSchema>;
