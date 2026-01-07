@@ -75,6 +75,23 @@ Preferred communication style: Simple, everyday language.
   - PATCH /api/creator/pledges/:pledgeId/status - Update reward status (creator-only)
 - **Authorization**: Creators can only update pledges for their own projects
 
+### Community Features (Updates & Q&A)
+- **Project Updates**: Creators can post announcements/milestones to keep backers informed
+  - Table: `projectUpdates` (id, projectId, creatorId, title, content, createdAt)
+  - API: GET/POST /api/projects/:id/updates, DELETE /api/updates/:updateId
+  - Only project creator can create/delete updates
+- **Public Q&A/Comments**: Logged-in users can ask questions on project pages
+  - Table: `projectComments` (id, projectId, userId, content, parentId, isPinned, isHidden, createdAt)
+  - Threading: parentId for replies
+  - Pinning: Creators can pin official replies (isPinned flag)
+  - Moderation: Hide instead of delete (isHidden flag), creator can hide any comment
+  - API: GET/POST /api/projects/:id/comments, PATCH /api/comments/:id/pin, PATCH /api/comments/:id/hide, DELETE /api/comments/:id
+- **Access Rules**:
+  - Updates: Only creator can create/delete
+  - Comments: Any logged-in user can post
+  - Pin: Only creator
+  - Hide/Delete: Creator or comment author
+
 ### Build System
 - **Development**: tsx for running TypeScript directly, Vite dev server with HMR
 - **Production**: esbuild bundles server code, Vite builds client to dist/public

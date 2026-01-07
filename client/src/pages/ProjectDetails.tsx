@@ -1,5 +1,5 @@
 import { useParams, Link } from "wouter";
-import { useProject, usePledgeProject } from "@/hooks/use-projects";
+import { useProject, usePledgeProject, useProjectUpdates, useCreateProjectUpdate, useDeleteProjectUpdate, useProjectComments, useCreateComment, usePinComment, useHideComment, useDeleteComment } from "@/hooks/use-projects";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery } from "@tanstack/react-query";
 import { Navbar } from "@/components/Navbar";
@@ -10,6 +10,8 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { 
   Dialog, 
   DialogContent, 
@@ -18,16 +20,22 @@ import {
   DialogTrigger,
   DialogDescription
 } from "@/components/ui/dialog";
-import { Calendar, Tag, Share2, AlertCircle, CheckCircle2, ShieldCheck, ShieldAlert, Clock, Gift } from "lucide-react";
+import { 
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from "@/components/ui/dropdown-menu";
+import { Calendar, Tag, Share2, AlertCircle, CheckCircle2, ShieldCheck, ShieldAlert, Clock, Gift, MessageSquare, Megaphone, Pin, EyeOff, Trash2, MoreVertical, Send, Eye } from "lucide-react";
 import { useState } from "react";
 import { format } from "date-fns";
-import type { RewardTier } from "@shared/schema";
+import type { RewardTier, ProjectComment, ProjectUpdate } from "@shared/schema";
 
 export default function ProjectDetails() {
   const { id } = useParams();
   const projectId = Number(id);
   const { data: project, isLoading } = useProject(projectId);
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const pledgeMutation = usePledgeProject();
   
   const { data: rewardTiers = [] } = useQuery<RewardTier[]>({
@@ -35,12 +43,27 @@ export default function ProjectDetails() {
     enabled: !!projectId,
   });
   
+  const { data: updates = [] } = useProjectUpdates(projectId);
+  const { data: comments = [] } = useProjectComments(projectId);
+  
+  const createUpdateMutation = useCreateProjectUpdate();
+  const deleteUpdateMutation = useDeleteProjectUpdate();
+  const createCommentMutation = useCreateComment();
+  const pinCommentMutation = usePinComment();
+  const hideCommentMutation = useHideComment();
+  const deleteCommentMutation = useDeleteComment();
+  
   const [pledgeAmount, setPledgeAmount] = useState("");
   const [selectedTierId, setSelectedTierId] = useState<number | null>(null);
   const [isPledgeDialogOpen, setIsPledgeDialogOpen] = useState(false);
+  const [newUpdateTitle, setNewUpdateTitle] = useState("");
+  const [newUpdateContent, setNewUpdateContent] = useState("");
+  const [newComment, setNewComment] = useState("");
+  const [replyTo, setReplyTo] = useState<number | null>(null);
   const isPending = project?.status === "pending_approval";
   
   const selectedTier = rewardTiers.find(t => t.id === selectedTierId);
+  const isCreator = user?.id === project?.creatorId;
 
   if (isLoading) {
     return (
@@ -213,6 +236,253 @@ export default function ProjectDetails() {
                 </div>
               </div>
             )}
+
+            {/* Updates & Community Section */}
+            <Tabs defaultValue="updates" className="mt-12">
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="updates" className="gap-2">
+                  <Megaphone className="w-4 h-4" /> Updates ({updates.length})
+                </TabsTrigger>
+                <TabsTrigger value="comments" className="gap-2">
+                  <MessageSquare className="w-4 h-4" /> Q&A ({comments.filter(c => !c.isHidden).length})
+                </TabsTrigger>
+              </TabsList>
+
+              {/* Updates Tab */}
+              <TabsContent value="updates" className="space-y-6 mt-6">
+                {isCreator && (
+                  <Card className="p-4 border-dashed border-2 border-primary/30">
+                    <h4 className="font-bold mb-3">Post an Update</h4>
+                    <div className="space-y-3">
+                      <Input 
+                        placeholder="Update title..." 
+                        value={newUpdateTitle}
+                        onChange={(e) => setNewUpdateTitle(e.target.value)}
+                        data-testid="input-update-title"
+                      />
+                      <Textarea 
+                        placeholder="Share news, milestones, or progress with your backers..."
+                        value={newUpdateContent}
+                        onChange={(e) => setNewUpdateContent(e.target.value)}
+                        rows={3}
+                        data-testid="input-update-content"
+                      />
+                      <Button 
+                        onClick={() => {
+                          if (newUpdateTitle.trim() && newUpdateContent.trim()) {
+                            createUpdateMutation.mutate({
+                              projectId,
+                              data: { title: newUpdateTitle, content: newUpdateContent }
+                            }, {
+                              onSuccess: () => {
+                                setNewUpdateTitle("");
+                                setNewUpdateContent("");
+                              }
+                            });
+                          }
+                        }}
+                        disabled={createUpdateMutation.isPending || !newUpdateTitle.trim() || !newUpdateContent.trim()}
+                        data-testid="button-post-update"
+                      >
+                        {createUpdateMutation.isPending ? "Posting..." : "Post Update"}
+                      </Button>
+                    </div>
+                  </Card>
+                )}
+
+                {updates.length === 0 ? (
+                  <div className="text-center py-12 text-muted-foreground">
+                    <Megaphone className="w-12 h-12 mx-auto mb-4 opacity-50" />
+                    <p>No updates yet</p>
+                    {isCreator && <p className="text-sm">Share news with your backers!</p>}
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {updates.map((update) => (
+                      <Card key={update.id} className="p-5" data-testid={`card-update-${update.id}`}>
+                        <div className="flex items-start justify-between gap-4">
+                          <div className="flex-1">
+                            <h4 className="font-bold text-lg text-secondary">{update.title}</h4>
+                            <p className="text-xs text-muted-foreground mb-3">
+                              {update.createdAt && format(new Date(update.createdAt), 'MMM d, yyyy')}
+                              {update.creatorName && ` by ${update.creatorName}`}
+                            </p>
+                            <p className="text-muted-foreground whitespace-pre-wrap">{update.content}</p>
+                          </div>
+                          {isCreator && (
+                            <Button 
+                              size="icon" 
+                              variant="ghost"
+                              onClick={() => deleteUpdateMutation.mutate({ updateId: update.id, projectId })}
+                              data-testid={`button-delete-update-${update.id}`}
+                            >
+                              <Trash2 className="w-4 h-4 text-muted-foreground" />
+                            </Button>
+                          )}
+                        </div>
+                      </Card>
+                    ))}
+                  </div>
+                )}
+              </TabsContent>
+
+              {/* Comments/Q&A Tab */}
+              <TabsContent value="comments" className="space-y-6 mt-6">
+                {isAuthenticated ? (
+                  <Card className="p-4">
+                    <div className="flex gap-3">
+                      <Avatar className="h-10 w-10">
+                        <AvatarFallback>{user?.firstName?.charAt(0) || "U"}</AvatarFallback>
+                      </Avatar>
+                      <div className="flex-1 space-y-2">
+                        <Textarea 
+                          placeholder="Ask a question or leave a comment..."
+                          value={newComment}
+                          onChange={(e) => setNewComment(e.target.value)}
+                          rows={2}
+                          data-testid="input-comment"
+                        />
+                        <div className="flex justify-end">
+                          <Button 
+                            size="sm"
+                            onClick={() => {
+                              if (newComment.trim()) {
+                                createCommentMutation.mutate({
+                                  projectId,
+                                  data: { content: newComment, parentId: replyTo }
+                                }, {
+                                  onSuccess: () => {
+                                    setNewComment("");
+                                    setReplyTo(null);
+                                  }
+                                });
+                              }
+                            }}
+                            disabled={createCommentMutation.isPending || !newComment.trim()}
+                            data-testid="button-post-comment"
+                          >
+                            <Send className="w-4 h-4 mr-2" />
+                            {createCommentMutation.isPending ? "Posting..." : "Post"}
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  </Card>
+                ) : (
+                  <Card className="p-4 text-center">
+                    <p className="text-muted-foreground mb-2">Log in to ask questions or comment</p>
+                    <a href="/api/login">
+                      <Button size="sm">Log In</Button>
+                    </a>
+                  </Card>
+                )}
+
+                {comments.filter(c => !c.isHidden || isCreator).length === 0 ? (
+                  <div className="text-center py-12 text-muted-foreground">
+                    <MessageSquare className="w-12 h-12 mx-auto mb-4 opacity-50" />
+                    <p>No comments yet</p>
+                    <p className="text-sm">Be the first to ask a question!</p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {comments
+                      .filter(c => !c.parentId) // Top-level comments only
+                      .filter(c => !c.isHidden || isCreator)
+                      .map((comment) => {
+                        const replies = comments.filter(c => c.parentId === comment.id && (!c.isHidden || isCreator));
+                        return (
+                          <Card key={comment.id} className={`p-4 ${comment.isPinned ? 'border-primary/50 bg-primary/5' : ''}`} data-testid={`card-comment-${comment.id}`}>
+                            <div className="flex gap-3">
+                              <Avatar className="h-8 w-8">
+                                {comment.userImage && <AvatarImage src={comment.userImage} />}
+                                <AvatarFallback>{comment.userName?.charAt(0) || "U"}</AvatarFallback>
+                              </Avatar>
+                              <div className="flex-1">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="font-semibold text-sm">{comment.userName || "Anonymous"}</span>
+                                  {comment.isCreator && (
+                                    <Badge variant="secondary" className="text-xs">Creator</Badge>
+                                  )}
+                                  {comment.isPinned && (
+                                    <Badge variant="outline" className="text-xs gap-1">
+                                      <Pin className="w-3 h-3" /> Pinned
+                                    </Badge>
+                                  )}
+                                  {comment.isHidden && (
+                                    <Badge variant="outline" className="text-xs text-muted-foreground">
+                                      <EyeOff className="w-3 h-3 mr-1" /> Hidden
+                                    </Badge>
+                                  )}
+                                  <span className="text-xs text-muted-foreground">
+                                    {comment.createdAt && format(new Date(comment.createdAt), 'MMM d, yyyy')}
+                                  </span>
+                                </div>
+                                <p className="mt-1 text-sm">{comment.content}</p>
+
+                                {/* Replies */}
+                                {replies.length > 0 && (
+                                  <div className="mt-4 pl-4 border-l-2 border-border space-y-3">
+                                    {replies.map(reply => (
+                                      <div key={reply.id} className="flex gap-3" data-testid={`card-reply-${reply.id}`}>
+                                        <Avatar className="h-6 w-6">
+                                          {reply.userImage && <AvatarImage src={reply.userImage} />}
+                                          <AvatarFallback className="text-xs">{reply.userName?.charAt(0) || "U"}</AvatarFallback>
+                                        </Avatar>
+                                        <div className="flex-1">
+                                          <div className="flex items-center gap-2 flex-wrap">
+                                            <span className="font-semibold text-xs">{reply.userName || "Anonymous"}</span>
+                                            {reply.isCreator && <Badge variant="secondary" className="text-xs">Creator</Badge>}
+                                            {reply.isPinned && <Badge variant="outline" className="text-xs"><Pin className="w-3 h-3" /></Badge>}
+                                          </div>
+                                          <p className="text-sm">{reply.content}</p>
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+
+                              {/* Comment Actions */}
+                              {(isCreator || user?.id === comment.userId) && (
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button size="icon" variant="ghost" className="h-8 w-8">
+                                      <MoreVertical className="w-4 h-4" />
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end">
+                                    {isCreator && (
+                                      <DropdownMenuItem 
+                                        onClick={() => pinCommentMutation.mutate({ commentId: comment.id, isPinned: !comment.isPinned, projectId })}
+                                      >
+                                        <Pin className="w-4 h-4 mr-2" />
+                                        {comment.isPinned ? 'Unpin' : 'Pin'}
+                                      </DropdownMenuItem>
+                                    )}
+                                    <DropdownMenuItem 
+                                      onClick={() => hideCommentMutation.mutate({ commentId: comment.id, isHidden: !comment.isHidden, projectId })}
+                                    >
+                                      {comment.isHidden ? <Eye className="w-4 h-4 mr-2" /> : <EyeOff className="w-4 h-4 mr-2" />}
+                                      {comment.isHidden ? 'Show' : 'Hide'}
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem 
+                                      onClick={() => deleteCommentMutation.mutate({ commentId: comment.id, projectId })}
+                                      className="text-destructive"
+                                    >
+                                      <Trash2 className="w-4 h-4 mr-2" />
+                                      Delete
+                                    </DropdownMenuItem>
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                              )}
+                            </div>
+                          </Card>
+                        );
+                      })}
+                  </div>
+                )}
+              </TabsContent>
+            </Tabs>
           </div>
 
           {/* Sidebar (Funding Stats + Actions) */}

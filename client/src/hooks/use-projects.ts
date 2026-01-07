@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, buildUrl, type CreateProjectInput, type PledgeInput } from "@shared/routes";
 import { useToast } from "@/hooks/use-toast";
-import type { PledgeWithDetails, UpdateRewardStatusRequest } from "@shared/schema";
+import type { PledgeWithDetails, UpdateRewardStatusRequest, ProjectUpdate, ProjectComment, InsertProjectUpdate, InsertProjectComment } from "@shared/schema";
 
 export function useProjects(category?: string, search?: string) {
   const queryParams = new URLSearchParams();
@@ -170,6 +170,204 @@ export function useUpdatePledgeStatus() {
         description: error.message,
         variant: "destructive",
       });
+    },
+  });
+}
+
+// ============================================
+// PROJECT UPDATES HOOKS
+// ============================================
+
+export function useProjectUpdates(projectId: number) {
+  return useQuery<(ProjectUpdate & { creatorName?: string | null })[]>({
+    queryKey: ['/api/projects', projectId, 'updates'],
+    queryFn: async () => {
+      const url = buildUrl(api.updates.list.path, { projectId });
+      const res = await fetch(url, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch updates");
+      return res.json();
+    },
+    enabled: !!projectId,
+  });
+}
+
+export function useCreateProjectUpdate() {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  return useMutation({
+    mutationFn: async ({ projectId, data }: { projectId: number; data: InsertProjectUpdate }) => {
+      const url = buildUrl(api.updates.create.path, { projectId });
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+        credentials: "include",
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.message || "Failed to create update");
+      }
+      return res.json();
+    },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/projects', variables.projectId, 'updates'] });
+      toast({ title: "Update Posted", description: "Your update has been shared with backers." });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+}
+
+export function useDeleteProjectUpdate() {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  return useMutation({
+    mutationFn: async ({ updateId, projectId }: { updateId: number; projectId: number }) => {
+      const url = buildUrl(api.updates.delete.path, { updateId });
+      const res = await fetch(url, { method: "DELETE", credentials: "include" });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.message || "Failed to delete update");
+      }
+      return res.json();
+    },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/projects', variables.projectId, 'updates'] });
+      toast({ title: "Update Deleted" });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+}
+
+// ============================================
+// PROJECT COMMENTS HOOKS
+// ============================================
+
+export function useProjectComments(projectId: number) {
+  return useQuery<(ProjectComment & { userName?: string | null; userImage?: string | null; isCreator?: boolean })[]>({
+    queryKey: ['/api/projects', projectId, 'comments'],
+    queryFn: async () => {
+      const url = buildUrl(api.comments.list.path, { projectId });
+      const res = await fetch(url, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch comments");
+      return res.json();
+    },
+    enabled: !!projectId,
+  });
+}
+
+export function useCreateComment() {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  return useMutation({
+    mutationFn: async ({ projectId, data }: { projectId: number; data: InsertProjectComment }) => {
+      const url = buildUrl(api.comments.create.path, { projectId });
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+        credentials: "include",
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.message || "Failed to post comment");
+      }
+      return res.json();
+    },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/projects', variables.projectId, 'comments'] });
+      toast({ title: "Comment Posted" });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+}
+
+export function usePinComment() {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  return useMutation({
+    mutationFn: async ({ commentId, isPinned, projectId }: { commentId: number; isPinned: boolean; projectId: number }) => {
+      const url = buildUrl(api.comments.pin.path, { commentId });
+      const res = await fetch(url, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isPinned }),
+        credentials: "include",
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.message || "Failed to pin comment");
+      }
+      return res.json();
+    },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/projects', variables.projectId, 'comments'] });
+      toast({ title: variables.isPinned ? "Comment Pinned" : "Comment Unpinned" });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+}
+
+export function useHideComment() {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  return useMutation({
+    mutationFn: async ({ commentId, isHidden, projectId }: { commentId: number; isHidden: boolean; projectId: number }) => {
+      const url = buildUrl(api.comments.hide.path, { commentId });
+      const res = await fetch(url, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isHidden }),
+        credentials: "include",
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.message || "Failed to hide comment");
+      }
+      return res.json();
+    },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/projects', variables.projectId, 'comments'] });
+      toast({ title: variables.isHidden ? "Comment Hidden" : "Comment Visible" });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+}
+
+export function useDeleteComment() {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  return useMutation({
+    mutationFn: async ({ commentId, projectId }: { commentId: number; projectId: number }) => {
+      const url = buildUrl(api.comments.delete.path, { commentId });
+      const res = await fetch(url, { method: "DELETE", credentials: "include" });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.message || "Failed to delete comment");
+      }
+      return res.json();
+    },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/projects', variables.projectId, 'comments'] });
+      toast({ title: "Comment Deleted" });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
     },
   });
 }
