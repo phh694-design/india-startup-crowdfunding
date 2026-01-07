@@ -78,13 +78,13 @@ export function usePledgeProject() {
   const { toast } = useToast();
 
   return useMutation({
-    mutationFn: async ({ id, amount }: { id: number; amount: string }) => {
+    mutationFn: async ({ id, amount, rewardTierId }: { id: number; amount: string; rewardTierId: number }) => {
       const url = buildUrl(api.projects.pledge.path, { id });
       
       const res = await fetch(url, {
         method: api.projects.pledge.method,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount }),
+        body: JSON.stringify({ amount, rewardTierId }),
         credentials: "include",
       });
 
@@ -98,6 +98,7 @@ export function usePledgeProject() {
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: [api.projects.get.path, variables.id] });
       queryClient.invalidateQueries({ queryKey: [api.projects.list.path] });
+      queryClient.invalidateQueries({ queryKey: ['/api/projects', variables.id, 'tiers'] });
       toast({
         title: "Thank you for your support!",
         description: "Your contribution has been received. The creator will deliver your rewards.",

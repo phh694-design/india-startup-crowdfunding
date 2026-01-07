@@ -157,9 +157,6 @@ export async function registerRoutes(
         projectId,
         backerId
       });
-      
-      // Increment reward tier backer count
-      await storage.incrementRewardTierBackers(input.rewardTierId);
 
       res.status(201).json(pledge);
     } catch (err) {

@@ -36,8 +36,11 @@ export default function ProjectDetails() {
   });
   
   const [pledgeAmount, setPledgeAmount] = useState("");
+  const [selectedTierId, setSelectedTierId] = useState<number | null>(null);
   const [isPledgeDialogOpen, setIsPledgeDialogOpen] = useState(false);
   const isPending = project?.status === "pending_approval";
+  
+  const selectedTier = rewardTiers.find(t => t.id === selectedTierId);
 
   if (isLoading) {
     return (
@@ -75,14 +78,24 @@ export default function ProjectDetails() {
   const percentFunded = Math.round((Number(project.currentAmount) / Number(project.goalAmount)) * 100);
   const daysLeft = Math.max(0, Math.ceil((new Date(project.deadline).getTime() - Date.now()) / (1000 * 60 * 60 * 24)));
 
+  const handleSelectTier = (tierId: number) => {
+    const tier = rewardTiers.find(t => t.id === tierId);
+    if (tier) {
+      setSelectedTierId(tierId);
+      setPledgeAmount(String(Number(tier.amount)));
+      setIsPledgeDialogOpen(true);
+    }
+  };
+  
   const handlePledge = () => {
-    if (!pledgeAmount || isNaN(Number(pledgeAmount))) return;
+    if (!pledgeAmount || isNaN(Number(pledgeAmount)) || !selectedTierId) return;
     pledgeMutation.mutate(
-      { id: projectId, amount: pledgeAmount },
+      { id: projectId, amount: pledgeAmount, rewardTierId: selectedTierId },
       {
         onSuccess: () => {
           setIsPledgeDialogOpen(false);
           setPledgeAmount("");
+          setSelectedTierId(null);
         }
       }
     );
@@ -155,33 +168,48 @@ export default function ProjectDetails() {
             {rewardTiers.length > 0 && (
               <div className="space-y-6">
                 <h3 className="font-display font-bold text-2xl flex items-center gap-2">
-                  <Gift className="w-6 h-6 text-primary" /> Reward Tiers
+                  <Gift className="w-6 h-6 text-primary" /> Select a Reward
                 </h3>
                 <div className="space-y-4">
-                  {rewardTiers.map((tier) => (
-                    <Card key={tier.id} className="p-6 border-border/50 hover:border-primary/30 transition-colors">
-                      <div className="flex items-start justify-between gap-4 flex-wrap">
-                        <div className="flex-1">
-                          <div className="flex items-center gap-2 mb-2 flex-wrap">
-                            <h4 className="font-bold text-lg text-secondary">{tier.title}</h4>
-                            {tier.maxBackers && (
-                              <Badge variant="outline" className="text-xs">
-                                {tier.currentBackers}/{tier.maxBackers} claimed
-                              </Badge>
-                            )}
+                  {rewardTiers.map((tier) => {
+                    const isSoldOut = tier.maxBackers && tier.currentBackers >= tier.maxBackers;
+                    return (
+                      <Card 
+                        key={tier.id} 
+                        className={`p-6 border-border/50 transition-colors ${isSoldOut ? 'opacity-60' : 'hover:border-primary/30 cursor-pointer'}`}
+                        data-testid={`card-reward-tier-${tier.id}`}
+                      >
+                        <div className="flex items-start justify-between gap-4 flex-wrap">
+                          <div className="flex-1">
+                            <div className="flex items-center gap-2 mb-2 flex-wrap">
+                              <h4 className="font-bold text-lg text-secondary">{tier.title}</h4>
+                              {tier.maxBackers && (
+                                <Badge variant="outline" className="text-xs">
+                                  {isSoldOut ? 'Sold Out' : `${tier.currentBackers}/${tier.maxBackers} claimed`}
+                                </Badge>
+                              )}
+                            </div>
+                            <p className="text-muted-foreground mb-3">{tier.description}</p>
+                            <p className="text-xs text-muted-foreground flex items-center gap-1">
+                              <Calendar className="w-3 h-3" /> Est. delivery: {tier.estimatedDelivery}
+                            </p>
                           </div>
-                          <p className="text-muted-foreground mb-3">{tier.description}</p>
-                          <p className="text-xs text-muted-foreground flex items-center gap-1">
-                            <Calendar className="w-3 h-3" /> Est. delivery: {tier.estimatedDelivery}
-                          </p>
+                          <div className="text-right flex-shrink-0 space-y-2">
+                            <p className="text-2xl font-bold text-primary">₹{Number(tier.amount).toLocaleString()}</p>
+                            <p className="text-xs text-muted-foreground">or more</p>
+                            <Button 
+                              size="sm" 
+                              onClick={() => handleSelectTier(tier.id)}
+                              disabled={isSoldOut || project.status !== 'active'}
+                              data-testid={`button-select-tier-${tier.id}`}
+                            >
+                              {isSoldOut ? 'Sold Out' : 'Select'}
+                            </Button>
+                          </div>
                         </div>
-                        <div className="text-right flex-shrink-0">
-                          <p className="text-2xl font-bold text-primary">₹{Number(tier.amount).toLocaleString()}</p>
-                          <p className="text-xs text-muted-foreground">or more</p>
-                        </div>
-                      </div>
-                    </Card>
-                  ))}
+                      </Card>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -241,21 +269,36 @@ export default function ProjectDetails() {
                     </div>
                   </div>
 
-                  <Dialog open={isPledgeDialogOpen} onOpenChange={setIsPledgeDialogOpen}>
+                  <Dialog open={isPledgeDialogOpen} onOpenChange={(open) => {
+                    setIsPledgeDialogOpen(open);
+                    if (!open) {
+                      setSelectedTierId(null);
+                      setPledgeAmount("");
+                    }
+                  }}>
                     <DialogTrigger asChild>
                       <Button 
                         size="lg" 
                         className="w-full text-lg py-6 font-bold rounded-xl shadow-lg shadow-primary/25 hover:shadow-primary/40 hover:-translate-y-0.5 transition-all"
-                        disabled={project.status !== 'active'}
+                        disabled={project.status !== 'active' || rewardTiers.length === 0}
+                        onClick={() => {
+                          if (rewardTiers.length > 0 && !selectedTierId) {
+                            // Find first available (not sold out) tier
+                            const availableTier = rewardTiers.find(t => !t.maxBackers || t.currentBackers < t.maxBackers);
+                            if (availableTier) {
+                              handleSelectTier(availableTier.id);
+                            }
+                          }
+                        }}
                         data-testid="button-support-project"
                       >
-                        {isPending ? "Awaiting Approval" : "Support this Project"}
+                        {isPending ? "Awaiting Approval" : rewardTiers.length === 0 ? "No Rewards Available" : "Support this Project"}
                       </Button>
                     </DialogTrigger>
                     <DialogContent className="sm:max-w-md">
                       <DialogHeader>
-                        <DialogTitle className="text-2xl font-display">Support this Project</DialogTitle>
-                        <DialogDescription>Contribute to {project.title} and receive exclusive rewards from the creator.</DialogDescription>
+                        <DialogTitle className="text-2xl font-display">Complete Your Pledge</DialogTitle>
+                        <DialogDescription>Select a reward tier and confirm your contribution.</DialogDescription>
                       </DialogHeader>
                       
                       {!isAuthenticated ? (
@@ -267,24 +310,47 @@ export default function ProjectDetails() {
                         </div>
                       ) : (
                         <div className="space-y-4 py-4">
+                          {selectedTier && (
+                            <div className="p-4 bg-primary/5 rounded-lg border border-primary/20">
+                              <div className="flex items-center justify-between gap-2 mb-2">
+                                <h4 className="font-bold text-secondary">{selectedTier.title}</h4>
+                                <Badge variant="outline">Min ₹{Number(selectedTier.amount).toLocaleString()}</Badge>
+                              </div>
+                              <p className="text-sm text-muted-foreground">{selectedTier.description}</p>
+                              <p className="text-xs text-muted-foreground mt-2 flex items-center gap-1">
+                                <Calendar className="w-3 h-3" /> Est. delivery: {selectedTier.estimatedDelivery}
+                              </p>
+                            </div>
+                          )}
                           <div className="space-y-2">
-                            <label className="text-sm font-medium">Contribution Amount (₹)</label>
+                            <label className="text-sm font-medium">Your Contribution (₹)</label>
                             <Input
                               type="number"
-                              placeholder="Min ₹100"
+                              placeholder={`Min ₹${selectedTier ? Number(selectedTier.amount).toLocaleString() : '100'}`}
                               value={pledgeAmount}
                               onChange={(e) => setPledgeAmount(e.target.value)}
+                              min={selectedTier ? Number(selectedTier.amount) : 100}
                               className="text-lg py-6"
                               data-testid="input-pledge-amount"
                             />
+                            {selectedTier && Number(pledgeAmount) < Number(selectedTier.amount) && pledgeAmount !== "" && (
+                              <p className="text-xs text-destructive">
+                                Minimum contribution for this reward is ₹{Number(selectedTier.amount).toLocaleString()}
+                              </p>
+                            )}
                           </div>
                           <Button 
                             className="w-full py-6 text-lg font-bold" 
                             onClick={handlePledge}
-                            disabled={pledgeMutation.isPending || !pledgeAmount}
+                            disabled={
+                              pledgeMutation.isPending || 
+                              !pledgeAmount || 
+                              !selectedTierId ||
+                              (selectedTier && Number(pledgeAmount) < Number(selectedTier.amount))
+                            }
                             data-testid="button-confirm-pledge"
                           >
-                            {pledgeMutation.isPending ? "Processing..." : "Confirm Support"}
+                            {pledgeMutation.isPending ? "Processing..." : `Pledge ₹${Number(pledgeAmount || 0).toLocaleString()}`}
                           </Button>
                           <p className="text-xs text-muted-foreground text-center">
                             This is a contribution for rewards, not an investment.

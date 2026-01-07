@@ -1,12 +1,11 @@
 import { db } from "./db";
 import {
   users, projects, pledges, creatorVerifications, rewardTiers,
-  type User, type InsertUser,
+  type User,
   type Project, type InsertProject,
   type Pledge, type InsertPledge,
   type CreatorVerification, type InsertCreatorVerification,
   type RewardTier, type InsertRewardTier,
-  type CreateProjectRequest
 } from "@shared/schema";
 import { eq, like, desc, sql } from "drizzle-orm";
 // Re-export auth storage for the auth module
@@ -16,7 +15,7 @@ export interface IStorage {
   // Projects
   getProjects(category?: string, search?: string): Promise<Project[]>;
   getProject(id: number): Promise<Project | undefined>;
-  createProject(project: InsertProject & { creatorId: string }): Promise<Project>;
+  createProject(project: InsertProject & { creatorId: string; status?: string }): Promise<Project>;
   updateProjectStatus(projectId: number, status: string): Promise<Project | undefined>;
   
   // Reward Tiers
@@ -55,7 +54,7 @@ export class DatabaseStorage implements IStorage {
     return project;
   }
 
-  async createProject(project: InsertProject & { creatorId: string }): Promise<Project> {
+  async createProject(project: InsertProject & { creatorId: string; status?: string }): Promise<Project> {
     const [newProject] = await db.insert(projects).values(project).returning();
     return newProject;
   }
@@ -93,8 +92,21 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createPledge(pledge: InsertPledge & { backerId: string }): Promise<Pledge> {
-    // Transaction to insert pledge and update project total
+    // Transaction to insert pledge, update project total, and increment tier backers atomically
     return await db.transaction(async (tx) => {
+      // Atomically increment tier backers with max check
+      const result = await tx.execute(sql`
+        UPDATE reward_tiers 
+        SET current_backers = current_backers + 1
+        WHERE id = ${pledge.rewardTierId}
+        AND (max_backers IS NULL OR current_backers < max_backers)
+        RETURNING id
+      `);
+      
+      if (result.rowCount === 0) {
+        throw new Error("This reward tier is no longer available.");
+      }
+      
       const [newPledge] = await tx.insert(pledges).values(pledge).returning();
       
       // Update project current amount
