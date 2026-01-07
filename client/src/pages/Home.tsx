@@ -151,12 +151,8 @@ export default function Home() {
         <div className="container-custom text-center text-muted-foreground text-sm">
           {/* Regulatory Disclaimer */}
           <div className="max-w-3xl mx-auto mb-6 p-4 bg-secondary/5 rounded-lg border border-border/50">
-            <p className="text-xs leading-relaxed">
-              <strong>Important Disclaimer:</strong> IndiaStart is a reward-based crowdfunding platform. 
-              Contributions are donations or pre-purchases for rewards, not investments. 
-              There is no equity, profit-sharing, or financial returns offered. 
-              This platform is not regulated by SEBI and does not offer securities. 
-              Project success and reward delivery are the sole responsibility of creators.
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              IndiaStart is a reward-based crowdfunding platform. Contributions made on this platform are in support of creative projects and do not constitute investments, securities, or equity. Project creators are solely responsible for fulfilling rewards. IndiaStart does not guarantee project success or reward delivery. Please back projects at your own discretion.
             </p>
           </div>
           <p>© 2024 IndiaStart. All rights reserved.</p>

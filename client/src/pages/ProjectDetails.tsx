@@ -178,11 +178,10 @@ export default function ProjectDetails() {
               </p>
               <div className="bg-secondary/5 p-6 rounded-xl border border-border mt-8">
                 <h4 className="font-bold flex items-center gap-2">
-                  <AlertCircle className="w-5 h-5 text-primary" /> Risks and Challenges
+                  <AlertCircle className="w-5 h-5 text-primary" /> About Crowdfunding
                 </h4>
-                <p className="text-sm mt-2">
-                  Every project comes with risks. We've planned extensively, but supply chain delays are possible. 
-                  We commit to monthly updates to keep all supporters informed.
+                <p className="text-sm mt-2 text-muted-foreground leading-relaxed">
+                  This is a reward-based crowdfunding project. By backing this project, you are supporting a creator's vision in exchange for rewards—not making an investment. Project timelines and outcomes may change. IndiaStart connects creators with supporters but does not guarantee project completion or reward delivery.
                 </p>
               </div>
             </div>
@@ -609,6 +608,12 @@ export default function ProjectDetails() {
                               </p>
                             )}
                           </div>
+                          {/* Risk Disclosure */}
+                          <div className="p-3 bg-muted/50 rounded-lg border border-border/50">
+                            <p className="text-xs text-muted-foreground leading-relaxed">
+                              <strong>Before You Pledge:</strong> Your pledge supports this project in exchange for the selected reward. This is not a purchase or investment—it's a contribution to help bring this idea to life. Rewards are fulfilled by the creator, not IndiaStart. Delivery timelines are estimates and may vary. Pledges are generally non-refundable unless the project is cancelled.
+                            </p>
+                          </div>
                           <Button 
                             className="w-full py-6 text-lg font-bold" 
                             onClick={handlePledge}
@@ -622,9 +627,6 @@ export default function ProjectDetails() {
                           >
                             {pledgeMutation.isPending ? "Processing..." : `Pledge ₹${Number(pledgeAmount || 0).toLocaleString()}`}
                           </Button>
-                          <p className="text-xs text-muted-foreground text-center">
-                            This is a contribution for rewards, not an investment.
-                          </p>
                         </div>
                       )}
                     </DialogContent>
