@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { insertProjectSchema, insertPledgeSchema, insertCreatorVerificationSchema, insertRewardTierSchema, projects, pledges, creatorVerifications, rewardTiers } from './schema';
+import { insertProjectSchema, insertPledgeSchema, insertCreatorVerificationSchema, insertRewardTierSchema, updateRewardStatusSchema, projects, pledges, creatorVerifications, rewardTiers } from './schema';
 
 // Validation constants
 export const PROJECT_VALIDATION = {
@@ -134,6 +134,37 @@ export const api = {
       responses: {
         200: z.object({ isVerified: z.boolean() }),
         401: errorSchemas.unauthorized,
+      },
+    },
+  },
+  me: {
+    pledges: {
+      method: 'GET' as const,
+      path: '/api/me/pledges',
+      responses: {
+        200: z.array(z.custom<typeof pledges.$inferSelect & { projectTitle: string; projectImage: string; tierTitle: string; tierDescription: string; estimatedDelivery: string }>()),
+        401: errorSchemas.unauthorized,
+      },
+    },
+  },
+  creator: {
+    pledges: {
+      method: 'GET' as const,
+      path: '/api/creator/pledges',
+      responses: {
+        200: z.array(z.custom<typeof pledges.$inferSelect & { projectTitle: string; tierTitle: string; backerName?: string | null }>()),
+        401: errorSchemas.unauthorized,
+      },
+    },
+    updatePledgeStatus: {
+      method: 'PATCH' as const,
+      path: '/api/creator/pledges/:pledgeId/status',
+      input: updateRewardStatusSchema,
+      responses: {
+        200: z.custom<typeof pledges.$inferSelect>(),
+        400: errorSchemas.validation,
+        401: errorSchemas.unauthorized,
+        404: errorSchemas.notFound,
       },
     },
   },

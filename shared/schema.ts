@@ -12,6 +12,10 @@ import { users } from "./models/auth";
 export const PROJECT_STATUSES = ["pending_approval", "active", "completed", "cancelled"] as const;
 export type ProjectStatus = typeof PROJECT_STATUSES[number];
 
+// Reward fulfillment status: pending -> in_progress -> delivered
+export const REWARD_STATUSES = ["pending", "in_progress", "delivered"] as const;
+export type RewardStatus = typeof REWARD_STATUSES[number];
+
 export const projects = pgTable("projects", {
   id: serial("id").primaryKey(),
   creatorId: text("creator_id").notNull().references(() => users.id),
@@ -45,6 +49,8 @@ export const pledges = pgTable("pledges", {
   backerId: text("backer_id").notNull().references(() => users.id),
   rewardTierId: integer("reward_tier_id").notNull().references(() => rewardTiers.id),
   amount: numeric("amount").notNull(),
+  rewardStatus: text("reward_status").default("pending").notNull(), // pending, in_progress, delivered
+  statusNote: text("status_note"), // Optional note from creator
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -163,4 +169,21 @@ export type ProjectListResponse = ProjectResponse[];
 export type CreateProjectWithTiersRequest = {
   project: z.infer<typeof insertProjectSchema>;
   rewardTiers: InsertRewardTier[];
+};
+
+// Reward status update schema
+export const updateRewardStatusSchema = z.object({
+  status: z.enum(REWARD_STATUSES),
+  note: z.string().optional(),
+});
+
+export type UpdateRewardStatusRequest = z.infer<typeof updateRewardStatusSchema>;
+
+// Pledge with related data for backer dashboard
+export type PledgeWithDetails = Pledge & {
+  projectTitle: string;
+  projectImage: string;
+  tierTitle: string;
+  tierDescription: string;
+  estimatedDelivery: string;
 };

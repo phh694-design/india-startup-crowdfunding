@@ -6,6 +6,7 @@ import {
   type Pledge, type InsertPledge,
   type CreatorVerification, type InsertCreatorVerification,
   type RewardTier, type InsertRewardTier,
+  type PledgeWithDetails,
 } from "@shared/schema";
 import { eq, like, desc, sql } from "drizzle-orm";
 // Re-export auth storage for the auth module
@@ -27,6 +28,10 @@ export interface IStorage {
   // Pledges
   createPledge(pledge: InsertPledge & { backerId: string }): Promise<Pledge>;
   getPledgesForProject(projectId: number): Promise<Pledge[]>;
+  getPledgesForBacker(backerId: string): Promise<PledgeWithDetails[]>;
+  getPledgesForCreator(creatorId: string): Promise<(Pledge & { projectTitle: string; tierTitle: string; backerName?: string | null })[]>;
+  updatePledgeStatus(pledgeId: number, status: string, note?: string): Promise<Pledge | undefined>;
+  getPledge(pledgeId: number): Promise<Pledge | undefined>;
 
   // Creator Verification
   getCreatorVerification(userId: string): Promise<CreatorVerification | undefined>;
@@ -122,6 +127,69 @@ export class DatabaseStorage implements IStorage {
 
   async getPledgesForProject(projectId: number): Promise<Pledge[]> {
     return await db.select().from(pledges).where(eq(pledges.projectId, projectId));
+  }
+
+  async getPledge(pledgeId: number): Promise<Pledge | undefined> {
+    const [pledge] = await db.select().from(pledges).where(eq(pledges.id, pledgeId));
+    return pledge;
+  }
+
+  async getPledgesForBacker(backerId: string): Promise<PledgeWithDetails[]> {
+    const result = await db
+      .select({
+        id: pledges.id,
+        projectId: pledges.projectId,
+        backerId: pledges.backerId,
+        rewardTierId: pledges.rewardTierId,
+        amount: pledges.amount,
+        rewardStatus: pledges.rewardStatus,
+        statusNote: pledges.statusNote,
+        createdAt: pledges.createdAt,
+        projectTitle: projects.title,
+        projectImage: projects.imageUrl,
+        tierTitle: rewardTiers.title,
+        tierDescription: rewardTiers.description,
+        estimatedDelivery: rewardTiers.estimatedDelivery,
+      })
+      .from(pledges)
+      .innerJoin(projects, eq(pledges.projectId, projects.id))
+      .innerJoin(rewardTiers, eq(pledges.rewardTierId, rewardTiers.id))
+      .where(eq(pledges.backerId, backerId))
+      .orderBy(desc(pledges.createdAt));
+    return result;
+  }
+
+  async getPledgesForCreator(creatorId: string): Promise<(Pledge & { projectTitle: string; tierTitle: string; backerName?: string })[]> {
+    const result = await db
+      .select({
+        id: pledges.id,
+        projectId: pledges.projectId,
+        backerId: pledges.backerId,
+        rewardTierId: pledges.rewardTierId,
+        amount: pledges.amount,
+        rewardStatus: pledges.rewardStatus,
+        statusNote: pledges.statusNote,
+        createdAt: pledges.createdAt,
+        projectTitle: projects.title,
+        tierTitle: rewardTiers.title,
+        backerName: users.firstName,
+      })
+      .from(pledges)
+      .innerJoin(projects, eq(pledges.projectId, projects.id))
+      .innerJoin(rewardTiers, eq(pledges.rewardTierId, rewardTiers.id))
+      .leftJoin(users, eq(pledges.backerId, users.id))
+      .where(eq(projects.creatorId, creatorId))
+      .orderBy(desc(pledges.createdAt));
+    return result;
+  }
+
+  async updatePledgeStatus(pledgeId: number, status: string, note?: string): Promise<Pledge | undefined> {
+    const [updated] = await db
+      .update(pledges)
+      .set({ rewardStatus: status, statusNote: note ?? null })
+      .where(eq(pledges.id, pledgeId))
+      .returning();
+    return updated;
   }
 
   async getCreatorVerification(userId: string): Promise<CreatorVerification | undefined> {

@@ -211,6 +211,60 @@ export async function registerRoutes(
     res.json({ isVerified });
   });
 
+  // ============================================
+  // BACKER DASHBOARD API
+  // ============================================
+  
+  app.get(api.me.pledges.path, isAuthenticated, async (req, res) => {
+    const user = req.user as any;
+    const backerId = user.claims.sub;
+    const pledges = await storage.getPledgesForBacker(backerId);
+    res.json(pledges);
+  });
+
+  // ============================================
+  // CREATOR FULFILLMENT API
+  // ============================================
+  
+  app.get(api.creator.pledges.path, isAuthenticated, async (req, res) => {
+    const user = req.user as any;
+    const creatorId = user.claims.sub;
+    const pledges = await storage.getPledgesForCreator(creatorId);
+    res.json(pledges);
+  });
+
+  app.patch(api.creator.updatePledgeStatus.path, isAuthenticated, async (req, res) => {
+    try {
+      const input = api.creator.updatePledgeStatus.input.parse(req.body);
+      const pledgeId = Number(req.params.pledgeId);
+      const user = req.user as any;
+      const creatorId = user.claims.sub;
+      
+      // Get pledge and verify ownership
+      const pledge = await storage.getPledge(pledgeId);
+      if (!pledge) {
+        return res.status(404).json({ message: "Pledge not found" });
+      }
+      
+      // Verify this pledge belongs to a project owned by the creator
+      const project = await storage.getProject(pledge.projectId);
+      if (!project || project.creatorId !== creatorId) {
+        return res.status(403).json({ message: "You can only update pledges for your own projects" });
+      }
+      
+      const updated = await storage.updatePledgeStatus(pledgeId, input.status, input.note);
+      res.json(updated);
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({
+          message: err.errors[0].message,
+          field: err.errors[0].path.join('.'),
+        });
+      }
+      throw err;
+    }
+  });
+
   return httpServer;
 }
 
