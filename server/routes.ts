@@ -6,6 +6,7 @@ import { api } from "@shared/routes";
 import { z } from "zod";
 import crypto from "crypto";
 import Razorpay from "razorpay";
+import { runEscrowJobs } from "./escrow-service";
 
 // Initialize Razorpay (will fail gracefully if keys not set)
 let razorpay: Razorpay | null = null;
@@ -721,6 +722,138 @@ export async function registerRoutes(
     } catch (err) {
       console.error("Webhook error:", err);
       res.status(200).json({ status: "ok" }); // Always return 200
+    }
+  });
+
+  // === ESCROW / FUNDING STATUS ENDPOINTS ===
+
+  // Get funding status for a project (public)
+  app.get("/api/projects/:id/funding-status", async (req, res) => {
+    try {
+      const projectId = Number(req.params.id);
+      const project = await storage.getProject(projectId);
+      
+      if (!project) {
+        return res.status(404).json({ message: "Project not found" });
+      }
+
+      const events = await storage.getFundingEvents(projectId);
+      const payout = await storage.getCreatorPayout(projectId);
+
+      res.json({
+        projectId: project.id,
+        fundingState: project.fundingState,
+        currentAmount: project.currentAmount,
+        goalAmount: project.goalAmount,
+        deadline: project.deadline,
+        holdReleaseAt: project.holdReleaseAt,
+        status: project.status,
+        payout: payout ? {
+          status: payout.status,
+          grossAmount: payout.grossAmount,
+          platformFee: payout.platformFee,
+          gstAmount: payout.gstAmount,
+          netAmount: payout.netAmount,
+          eligibleAt: payout.eligibleAt,
+          processedAt: payout.processedAt,
+        } : null,
+        recentEvents: events.slice(0, 10),
+      });
+    } catch (err) {
+      console.error("Get funding status error:", err);
+      res.status(500).json({ message: "Failed to get funding status" });
+    }
+  });
+
+  // Get backer's refund status for a project
+  app.get("/api/projects/:id/my-refund-status", isAuthenticated, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const backerId = user.claims.sub;
+      const projectId = Number(req.params.id);
+
+      const transactions = await storage.getPaymentTransactionsForProject(projectId);
+      const myTransactions = transactions.filter(t => t.backerId === backerId);
+
+      res.json({
+        transactions: myTransactions.map(t => ({
+          id: t.id,
+          amount: t.amount,
+          status: t.status,
+          refundStatus: t.refundStatus,
+          refundedAt: t.refundedAt,
+          razorpayRefundId: t.razorpayRefundId,
+          createdAt: t.createdAt,
+        })),
+      });
+    } catch (err) {
+      console.error("Get refund status error:", err);
+      res.status(500).json({ message: "Failed to get refund status" });
+    }
+  });
+
+  // Admin: Trigger escrow job manually (for testing/debugging)
+  // NOTE: In production, add proper admin role check here
+  app.post("/api/admin/run-escrow-jobs", isAuthenticated, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const userId = user.claims.sub;
+      
+      // TODO: Add admin role verification in production
+      // For now, log who triggered it for audit purposes
+      console.log(`[Admin] Escrow jobs triggered by user: ${userId}`);
+      
+      // Run escrow jobs and wait for result
+      const result = await runEscrowJobs();
+
+      res.json({ 
+        success: result.success, 
+        message: result.message,
+        triggeredBy: userId,
+      });
+    } catch (err) {
+      console.error("Run escrow jobs error:", err);
+      res.status(500).json({ message: "Failed to trigger escrow jobs" });
+    }
+  });
+
+  // Get creator's payout status for their projects
+  app.get("/api/creator/payouts", isAuthenticated, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const creatorId = user.claims.sub;
+
+      // Get all projects by this creator
+      const allProjects = await storage.getProjects();
+      const creatorProjects = allProjects.filter(p => p.creatorId === creatorId);
+
+      const payoutInfo = await Promise.all(
+        creatorProjects.map(async (project) => {
+          const payout = await storage.getCreatorPayout(project.id);
+          return {
+            projectId: project.id,
+            projectTitle: project.title,
+            fundingState: project.fundingState,
+            holdReleaseAt: project.holdReleaseAt,
+            payout: payout ? {
+              id: payout.id,
+              status: payout.status,
+              grossAmount: payout.grossAmount,
+              platformFee: payout.platformFee,
+              gstAmount: payout.gstAmount,
+              netAmount: payout.netAmount,
+              eligibleAt: payout.eligibleAt,
+              processedAt: payout.processedAt,
+              errorMessage: payout.errorMessage,
+            } : null,
+          };
+        })
+      );
+
+      res.json(payoutInfo);
+    } catch (err) {
+      console.error("Get creator payouts error:", err);
+      res.status(500).json({ message: "Failed to get payout information" });
     }
   });
 

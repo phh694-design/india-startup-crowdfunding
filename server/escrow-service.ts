@@ -8,6 +8,9 @@ const GST_PERCENT = 18;
 
 let razorpay: Razorpay | null = null;
 
+// Simple in-memory lock to prevent concurrent job execution
+let isJobRunning = false;
+
 function getRazorpay(): Razorpay {
   if (!razorpay) {
     const keyId = process.env.RAZORPAY_KEY_ID;
@@ -36,11 +39,18 @@ export async function processProjectDeadlines(): Promise<void> {
 }
 
 async function processProjectDeadline(project: Project): Promise<void> {
-  const currentAmount = Number(project.currentAmount);
-  const goalAmount = Number(project.goalAmount);
+  // Idempotency check - re-fetch project to ensure it's still in "funding" state
+  const currentProject = await storage.getProject(project.id);
+  if (!currentProject || currentProject.fundingState !== "funding") {
+    console.log(`[Escrow] Project ${project.id} already processed or state changed, skipping...`);
+    return;
+  }
+  
+  const currentAmount = Number(currentProject.currentAmount);
+  const goalAmount = Number(currentProject.goalAmount);
   const isGoalMet = currentAmount >= goalAmount;
   
-  console.log(`[Escrow] Project ${project.id}: ${project.title} - Current: ${currentAmount}, Goal: ${goalAmount}, Met: ${isGoalMet}`);
+  console.log(`[Escrow] Project ${project.id}: ${currentProject.title} - Current: ${currentAmount}, Goal: ${goalAmount}, Met: ${isGoalMet}`);
   
   await storage.createFundingEvent({
     projectId: project.id,
@@ -59,6 +69,13 @@ async function processProjectDeadline(project: Project): Promise<void> {
 
 async function handleSuccessfulCampaign(project: Project): Promise<void> {
   console.log(`[Escrow] Campaign ${project.id} succeeded - entering hold period`);
+  
+  // Idempotency check - ensure payout doesn't already exist
+  const existingPayout = await storage.getCreatorPayout(project.id);
+  if (existingPayout) {
+    console.log(`[Escrow] Payout already exists for project ${project.id}, skipping...`);
+    return;
+  }
   
   const holdReleaseAt = new Date();
   holdReleaseAt.setDate(holdReleaseAt.getDate() + HOLD_DAYS);
@@ -245,11 +262,27 @@ async function releaseProjectPayout(project: Project): Promise<void> {
   console.log(`[Escrow] Project ${project.id} is now eligible for payout`);
 }
 
-export async function runEscrowJobs(): Promise<void> {
+export async function runEscrowJobs(): Promise<{ success: boolean; message: string }> {
+  // Prevent concurrent execution
+  if (isJobRunning) {
+    console.log("[Escrow] Job already running, skipping...");
+    return { success: false, message: "Job already running" };
+  }
+  
+  isJobRunning = true;
   console.log("[Escrow] Running escrow jobs...");
-  await processProjectDeadlines();
-  await processPayoutReleases();
-  console.log("[Escrow] Escrow jobs completed");
+  
+  try {
+    await processProjectDeadlines();
+    await processPayoutReleases();
+    console.log("[Escrow] Escrow jobs completed");
+    return { success: true, message: "Jobs completed successfully" };
+  } catch (error) {
+    console.error("[Escrow] Job failed:", error);
+    return { success: false, message: String(error) };
+  } finally {
+    isJobRunning = false;
+  }
 }
 
 let escrowInterval: ReturnType<typeof setInterval> | null = null;

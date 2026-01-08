@@ -95,8 +95,9 @@ Preferred communication style: Simple, everyday language.
 ### Razorpay Payment Integration
 - **Payment Flow**: Create order → Razorpay checkout → Verify signature → Create pledge
 - **Tables**: 
-  - `paymentTransactions`: Tracks Razorpay orders, payment status, and links to pledges
-  - `creatorPayouts`: Tracks payouts to creators after campaign success
+  - `paymentTransactions`: Tracks Razorpay orders, payment status, refund status, and links to pledges
+  - `creatorPayouts`: Tracks payouts to creators after campaign success with eligibility dates
+  - `fundingEvents`: Audit log for compliance tracking of all funding state changes
 - **API Endpoints**:
   - POST /api/payments/create-order: Creates Razorpay order for pledge
   - POST /api/payments/verify: Verifies payment signature and creates pledge
@@ -107,6 +108,31 @@ Preferred communication style: Simple, everyday language.
   - RAZORPAY_WEBHOOK_SECRET: Webhook secret for signature verification
 - **Payment Methods**: UPI, Cards, Net Banking, Wallets (all via Razorpay checkout)
 - **Security**: HMAC SHA256 signature verification for both payments and webhooks
+
+### Escrow-Like Funding Logic (RBI Compliant)
+- **Funding State Machine**: 
+  - `funding` → Campaign is live, accepting pledges
+  - `succeeded_hold` → Goal reached, funds held for 7 days
+  - `ready_for_payout` → Hold period complete, eligible for payout
+  - `paid_out` → Creator has been paid
+  - `failed_refund_pending` → Deadline passed without goal, refunds in progress
+  - `failed_refunded` → All refunds processed
+- **Automatic Processing**:
+  - Scheduler runs every 60 minutes to check deadlines
+  - Failed campaigns: Auto-refund all backers via Razorpay
+  - Successful campaigns: 7-day hold period before payout eligibility
+- **API Endpoints**:
+  - GET /api/projects/:id/funding-status - Public funding state and payout info
+  - GET /api/projects/:id/my-refund-status - Backer's refund status
+  - GET /api/creator/payouts - Creator's payout status for all projects
+  - POST /api/admin/run-escrow-jobs - Manual trigger for testing
+- **Escrow Service** (server/escrow-service.ts):
+  - Processes project deadlines and determines success/failure
+  - Creates refunds via Razorpay for failed campaigns
+  - Creates payout records with eligibility dates for successful campaigns
+  - Logs all state changes to fundingEvents for compliance
+- **RBI Compliance**: Platform doesn't hold funds - all payment processing through Razorpay gateway
+- **Fee Structure**: 5% platform fee + 18% GST on platform fee deducted from creator payout
 
 ### Build System
 - **Development**: tsx for running TypeScript directly, Vite dev server with HMR
