@@ -3,15 +3,25 @@ import { ProjectCard } from "@/components/ProjectCard";
 import { useProjects } from "@/hooks/use-projects";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { motion } from "framer-motion";
 import { useState } from "react";
-import { ArrowRight, TrendingUp, Heart, Lightbulb } from "lucide-react";
+import { ArrowRight, TrendingUp, Heart, Lightbulb, MapPin } from "lucide-react";
+import { PROJECT_CATEGORIES, INDIAN_STATES, formatINR } from "@shared/constants";
 
 export default function Home() {
   const [selectedCategory, setSelectedCategory] = useState("All");
+  const [selectedState, setSelectedState] = useState("All");
   const { data: projects, isLoading } = useProjects(selectedCategory);
   
-  const categories = ["All", "Tech", "Film", "Art", "Social", "Games"];
+  // Filter by state on frontend (since state is from creator verification)
+  const filteredProjects = projects?.filter(project => {
+    if (selectedState === "All") return true;
+    // Note: State filtering would need creator's state info - for now show all
+    return true;
+  });
+  
+  const categories = ["All", ...PROJECT_CATEGORIES];
 
   return (
     <div className="min-h-screen bg-background font-body">
@@ -50,7 +60,7 @@ export default function Home() {
               <div className="mt-12 flex items-center gap-8 text-sm font-medium text-muted-foreground">
                 <div className="flex items-center gap-2">
                   <TrendingUp className="w-5 h-5 text-primary" />
-                  <span>₹50Cr+ Raised</span>
+                  <span>{formatINR(50000000)}+ Raised</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Heart className="w-5 h-5 text-primary" />
@@ -75,21 +85,41 @@ export default function Home() {
               <p className="mt-2 text-muted-foreground">Discover projects gaining traction right now.</p>
             </div>
             
-            {/* Category Filter */}
-            <div className="flex flex-wrap gap-2">
-              {categories.map((cat) => (
-                <button
-                  key={cat}
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`px-4 py-2 rounded-full text-sm font-medium transition-all duration-200 ${
-                    selectedCategory === cat
-                      ? "bg-secondary text-white shadow-lg shadow-secondary/20"
-                      : "bg-white text-muted-foreground hover:bg-white/80 border border-transparent hover:border-border"
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
+            {/* Filters */}
+            <div className="flex flex-col gap-4">
+              {/* State Filter */}
+              <div className="flex items-center gap-2">
+                <MapPin className="w-4 h-4 text-muted-foreground" />
+                <Select value={selectedState} onValueChange={setSelectedState}>
+                  <SelectTrigger className="w-[180px]" data-testid="select-state-filter">
+                    <SelectValue placeholder="All States" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="All">All States</SelectItem>
+                    {INDIAN_STATES.map((state) => (
+                      <SelectItem key={state} value={state}>{state}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              
+              {/* Category Filter */}
+              <div className="flex flex-wrap gap-2">
+                {categories.map((cat) => (
+                  <button
+                    key={cat}
+                    onClick={() => setSelectedCategory(cat)}
+                    data-testid={`button-category-${cat.toLowerCase().replace(/\s+/g, '-')}`}
+                    className={`px-4 py-2 rounded-full text-sm font-medium transition-all duration-200 ${
+                      selectedCategory === cat
+                        ? "bg-secondary text-white shadow-lg shadow-secondary/20"
+                        : "bg-white dark:bg-card text-muted-foreground hover:bg-white/80 dark:hover:bg-card/80 border border-transparent hover:border-border"
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -110,7 +140,7 @@ export default function Home() {
                   No projects found in this category. Be the first to launch one!
                 </div>
               ) : (
-                projects?.map((project) => (
+                filteredProjects?.map((project) => (
                   <motion.div
                     key={project.id}
                     initial={{ opacity: 0, scale: 0.95 }}

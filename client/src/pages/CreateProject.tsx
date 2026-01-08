@@ -7,6 +7,7 @@ import { useForm, useFieldArray } from "react-hook-form";
 import { z } from "zod";
 import { insertProjectSchema, insertRewardTierSchema } from "@shared/schema";
 import { PROJECT_VALIDATION } from "@shared/routes";
+import { PROJECT_CATEGORIES } from "@shared/constants";
 import { useLocation, Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -203,7 +204,7 @@ export default function CreateProject() {
                             </SelectTrigger>
                           </FormControl>
                           <SelectContent>
-                            {["Tech", "Film", "Art", "Social", "Games", "Music", "Food"].map((cat) => (
+                            {PROJECT_CATEGORIES.map((cat) => (
                               <SelectItem key={cat} value={cat}>{cat}</SelectItem>
                             ))}
                           </SelectContent>

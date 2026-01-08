@@ -30,6 +30,7 @@ import { Calendar, Tag, Share2, AlertCircle, CheckCircle2, ShieldCheck, ShieldAl
 import { useState, useEffect } from "react";
 import { format } from "date-fns";
 import type { RewardTier, ProjectComment, ProjectUpdate } from "@shared/schema";
+import { formatINR } from "@shared/constants";
 
 // Razorpay types
 declare global {
@@ -289,7 +290,7 @@ export default function ProjectDetails() {
                             </p>
                           </div>
                           <div className="text-right flex-shrink-0 space-y-2">
-                            <p className="text-2xl font-bold text-primary">₹{Number(tier.amount).toLocaleString()}</p>
+                            <p className="text-2xl font-bold text-primary">{formatINR(tier.amount)}</p>
                             <p className="text-xs text-muted-foreground">or more</p>
                             <Button 
                               size="sm" 
@@ -594,8 +595,8 @@ export default function ProjectDetails() {
                       />
                     </div>
                     <div className="flex justify-between items-end">
-                      <span className="text-3xl font-display font-bold text-primary">₹{Number(project.currentAmount).toLocaleString()}</span>
-                      <span className="text-sm font-medium text-muted-foreground mb-1">of ₹{Number(project.goalAmount).toLocaleString()}</span>
+                      <span className="text-3xl font-display font-bold text-primary">{formatINR(project.currentAmount)}</span>
+                      <span className="text-sm font-medium text-muted-foreground mb-1">of {formatINR(project.goalAmount)}</span>
                     </div>
                   </div>
 
@@ -655,7 +656,7 @@ export default function ProjectDetails() {
                             <div className="p-4 bg-primary/5 rounded-lg border border-primary/20">
                               <div className="flex items-center justify-between gap-2 mb-2">
                                 <h4 className="font-bold text-secondary">{selectedTier.title}</h4>
-                                <Badge variant="outline">Min ₹{Number(selectedTier.amount).toLocaleString()}</Badge>
+                                <Badge variant="outline">Min {formatINR(selectedTier.amount)}</Badge>
                               </div>
                               <p className="text-sm text-muted-foreground">{selectedTier.description}</p>
                               <p className="text-xs text-muted-foreground mt-2 flex items-center gap-1">
@@ -664,10 +665,10 @@ export default function ProjectDetails() {
                             </div>
                           )}
                           <div className="space-y-2">
-                            <label className="text-sm font-medium">Your Contribution (₹)</label>
+                            <label className="text-sm font-medium">Your Contribution</label>
                             <Input
                               type="number"
-                              placeholder={`Min ₹${selectedTier ? Number(selectedTier.amount).toLocaleString() : '100'}`}
+                              placeholder={`Min ${selectedTier ? formatINR(selectedTier.amount) : '₹100'}`}
                               value={pledgeAmount}
                               onChange={(e) => setPledgeAmount(e.target.value)}
                               min={selectedTier ? Number(selectedTier.amount) : 100}
@@ -676,7 +677,7 @@ export default function ProjectDetails() {
                             />
                             {selectedTier && Number(pledgeAmount) < Number(selectedTier.amount) && pledgeAmount !== "" && (
                               <p className="text-xs text-destructive">
-                                Minimum contribution for this reward is ₹{Number(selectedTier.amount).toLocaleString()}
+                                Minimum contribution for this reward is {formatINR(selectedTier.amount)}
                               </p>
                             )}
                           </div>
@@ -697,7 +698,7 @@ export default function ProjectDetails() {
                             }
                             data-testid="button-confirm-pledge"
                           >
-                            {isProcessingPayment ? "Processing..." : `Pledge ₹${Number(pledgeAmount || 0).toLocaleString()}`}
+                            {isProcessingPayment ? "Processing..." : `Pledge ${formatINR(pledgeAmount || 0)}`}
                           </Button>
                         </div>
                       )}

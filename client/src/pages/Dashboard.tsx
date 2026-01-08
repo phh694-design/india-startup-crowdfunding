@@ -13,6 +13,7 @@ import { Link } from "wouter";
 import { useEffect, useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { RewardStatus, REWARD_STATUSES } from "@shared/schema";
+import { formatINR } from "@shared/constants";
 
 const statusConfig: Record<string, { label: string; icon: typeof Clock; variant: "default" | "secondary" | "outline" }> = {
   pending: { label: "Pending", icon: Clock, variant: "secondary" },
@@ -174,7 +175,7 @@ export default function Dashboard() {
                             <p className="text-muted-foreground text-sm mb-2">{pledge.tierTitle}</p>
                             <p className="text-sm text-muted-foreground/80 line-clamp-2">{pledge.tierDescription}</p>
                             <div className="flex flex-wrap items-center gap-4 mt-3 text-sm">
-                              <span className="font-medium text-primary">Pledged: Rs.{Number(pledge.amount).toLocaleString()}</span>
+                              <span className="font-medium text-primary">Pledged: {formatINR(pledge.amount)}</span>
                               <span className="text-muted-foreground">Est. Delivery: {pledge.estimatedDelivery}</span>
                             </div>
                             {pledge.statusNote && (
@@ -227,7 +228,7 @@ export default function Dashboard() {
                                 {pledge.backerName || "Anonymous"}
                               </p>
                               <p className="text-sm text-muted-foreground truncate">{pledge.projectTitle} - {pledge.tierTitle}</p>
-                              <p className="text-sm text-primary">Rs.{Number(pledge.amount).toLocaleString()}</p>
+                              <p className="text-sm text-primary">{formatINR(pledge.amount)}</p>
                             </div>
                             <div className="flex items-center gap-2">
                               <Select 

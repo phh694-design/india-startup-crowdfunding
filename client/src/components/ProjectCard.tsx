@@ -1,5 +1,6 @@
 import { Link } from "wouter";
 import { type ProjectResponse } from "@shared/schema";
+import { formatINR } from "@shared/constants";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
@@ -57,7 +58,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
               <div className="space-y-2">
                 <div className="flex justify-between text-sm font-medium">
                   <span className="text-primary">{percentFunded}% funded</span>
-                  <span className="text-muted-foreground">₹{Number(project.currentAmount).toLocaleString()}</span>
+                  <span className="text-muted-foreground">{formatINR(project.currentAmount)}</span>
                 </div>
                 <Progress value={percentFunded} className="h-2 bg-secondary/10" />
               </div>
@@ -71,7 +72,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
             </div>
             <div className="flex items-center gap-1.5">
               <IndianRupee className="w-4 h-4" />
-              <span>Goal: ₹{Number(project.goalAmount).toLocaleString()}</span>
+              <span>Goal: {formatINR(project.goalAmount)}</span>
             </div>
           </CardFooter>
         </Card>
