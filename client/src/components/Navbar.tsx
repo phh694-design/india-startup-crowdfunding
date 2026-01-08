@@ -1,5 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
+import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -10,14 +11,21 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Search, Plus, Menu, X, Rocket } from "lucide-react";
+import { Search, Plus, Menu, X, Rocket, Shield } from "lucide-react";
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 
 export function Navbar() {
-  const { user, logout } = useAuth();
+  const { user, logout, isAuthenticated } = useAuth();
   const [location] = useLocation();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  const { data: adminCheck } = useQuery<{ isAdmin: boolean }>({
+    queryKey: ["/api/admin/check"],
+    enabled: isAuthenticated,
+  });
+
+  const isAdmin = adminCheck?.isAdmin ?? false;
 
   return (
     <nav className="sticky top-0 z-50 w-full bg-background/80 backdrop-blur-lg border-b border-border/40">
@@ -85,6 +93,17 @@ export function Navbar() {
                   <DropdownMenuItem asChild>
                     <Link href="/create-project" className="cursor-pointer">Create Project</Link>
                   </DropdownMenuItem>
+                  {isAdmin && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem asChild>
+                        <Link href="/admin" className="cursor-pointer flex items-center gap-2">
+                          <Shield className="h-4 w-4" />
+                          Admin Dashboard
+                        </Link>
+                      </DropdownMenuItem>
+                    </>
+                  )}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem className="text-destructive focus:text-destructive cursor-pointer" onClick={() => logout()}>
                     Log out
@@ -128,6 +147,12 @@ export function Navbar() {
               {user ? (
                 <>
                   <Link href="/create-project" onClick={() => setIsMobileMenuOpen(false)} className="text-lg font-medium p-2 hover:bg-accent/5 rounded-lg text-primary">Start a Project</Link>
+                  {isAdmin && (
+                    <Link href="/admin" onClick={() => setIsMobileMenuOpen(false)} className="text-lg font-medium p-2 hover:bg-accent/5 rounded-lg flex items-center gap-2">
+                      <Shield className="h-5 w-5" />
+                      Admin Dashboard
+                    </Link>
+                  )}
                   <button onClick={() => logout()} className="text-lg font-medium p-2 hover:bg-accent/5 rounded-lg text-destructive text-left">Log Out</button>
                 </>
               ) : (

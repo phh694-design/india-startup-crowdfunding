@@ -9,6 +9,7 @@ import ProjectDetails from "@/pages/ProjectDetails";
 import CreateProject from "@/pages/CreateProject";
 import Dashboard from "@/pages/Dashboard";
 import Verification from "@/pages/Verification";
+import AdminDashboard from "@/pages/AdminDashboard";
 
 function Router() {
   return (
@@ -18,6 +19,7 @@ function Router() {
       <Route path="/create-project" component={CreateProject} />
       <Route path="/dashboard" component={Dashboard} />
       <Route path="/verification" component={Verification} />
+      <Route path="/admin" component={AdminDashboard} />
       <Route component={NotFound} />
     </Switch>
   );

@@ -58,6 +58,29 @@ Preferred communication style: Simple, everyday language.
 - **UI Indicators**: "Pending Approval" badge shown on project cards and detail pages for unapproved projects
 - **Pledge Protection**: Backend blocks pledges for projects not in "active" status
 
+### Admin Dashboard
+- **Access**: /admin route, visible only to users with isAdmin=true
+- **Database Fields**: 
+  - users.isAdmin (boolean, default false) - admin role flag
+  - projects.isFlagged/flagReason - flag suspicious campaigns
+  - projects.isPaused/pauseReason - pause active campaigns
+- **Features**:
+  - Overview stats: pending, active, flagged, paused counts
+  - Tabs: Pending Approval, All Projects, Flagged
+  - Actions: Approve, Reject, Flag/Unflag, Pause/Unpause
+  - Creator verification details visible for each project
+- **API Endpoints**:
+  - GET /api/admin/check - Check if current user is admin
+  - GET /api/admin/projects - All projects with verification details
+  - POST /api/admin/projects/:id/approve - Approve pending project
+  - POST /api/admin/projects/:id/reject - Reject pending project
+  - POST /api/admin/projects/:id/flag - Flag project (requires reason)
+  - POST /api/admin/projects/:id/unflag - Remove flag
+  - POST /api/admin/projects/:id/pause - Pause campaign (requires reason)
+  - POST /api/admin/projects/:id/unpause - Resume campaign
+- **Security**: isAdmin middleware protects all admin routes
+- **Note**: To make a user admin, manually set isAdmin=true in the users table
+
 ### Reward Tiers
 - **Table**: `rewardTiers` stores pledge levels with rewards
 - **Fields**: title, description, amount, estimatedDelivery, maxBackers (optional), currentBackers
