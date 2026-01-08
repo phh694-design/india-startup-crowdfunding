@@ -103,6 +103,18 @@ export interface IStorage {
     errorMessage?: string
   ): Promise<CreatorPayout | undefined>;
   getPayoutsReadyForProcessing(): Promise<CreatorPayout[]>;
+  
+  // Admin operations
+  getAllProjects(): Promise<Project[]>;
+  getUser(userId: string): Promise<User | undefined>;
+  isUserAdmin(userId: string): Promise<boolean>;
+  approveProject(projectId: number): Promise<Project | undefined>;
+  rejectProject(projectId: number): Promise<Project | undefined>;
+  flagProject(projectId: number, reason: string): Promise<Project | undefined>;
+  unflagProject(projectId: number): Promise<Project | undefined>;
+  pauseProject(projectId: number, reason: string): Promise<Project | undefined>;
+  unpauseProject(projectId: number): Promise<Project | undefined>;
+  getCreatorVerificationByUserId(userId: string): Promise<CreatorVerification | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -565,6 +577,79 @@ export class DatabaseStorage implements IStorage {
         eq(creatorPayouts.status, "pending"),
         lte(creatorPayouts.eligibleAt, now)
       ));
+  }
+
+  // Admin operations
+  async getAllProjects(): Promise<Project[]> {
+    return await db.select().from(projects).orderBy(desc(projects.createdAt));
+  }
+
+  async getUser(userId: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.id, userId));
+    return user;
+  }
+
+  async isUserAdmin(userId: string): Promise<boolean> {
+    const user = await this.getUser(userId);
+    return user?.isAdmin ?? false;
+  }
+
+  async approveProject(projectId: number): Promise<Project | undefined> {
+    const [updated] = await db
+      .update(projects)
+      .set({ status: "active" })
+      .where(eq(projects.id, projectId))
+      .returning();
+    return updated;
+  }
+
+  async rejectProject(projectId: number): Promise<Project | undefined> {
+    const [updated] = await db
+      .update(projects)
+      .set({ status: "cancelled" })
+      .where(eq(projects.id, projectId))
+      .returning();
+    return updated;
+  }
+
+  async flagProject(projectId: number, reason: string): Promise<Project | undefined> {
+    const [updated] = await db
+      .update(projects)
+      .set({ isFlagged: true, flagReason: reason })
+      .where(eq(projects.id, projectId))
+      .returning();
+    return updated;
+  }
+
+  async unflagProject(projectId: number): Promise<Project | undefined> {
+    const [updated] = await db
+      .update(projects)
+      .set({ isFlagged: false, flagReason: null })
+      .where(eq(projects.id, projectId))
+      .returning();
+    return updated;
+  }
+
+  async pauseProject(projectId: number, reason: string): Promise<Project | undefined> {
+    const [updated] = await db
+      .update(projects)
+      .set({ isPaused: true, pauseReason: reason })
+      .where(eq(projects.id, projectId))
+      .returning();
+    return updated;
+  }
+
+  async unpauseProject(projectId: number): Promise<Project | undefined> {
+    const [updated] = await db
+      .update(projects)
+      .set({ isPaused: false, pauseReason: null })
+      .where(eq(projects.id, projectId))
+      .returning();
+    return updated;
+  }
+
+  async getCreatorVerificationByUserId(userId: string): Promise<CreatorVerification | undefined> {
+    return await this.getCreatorVerification(userId);
   }
 }
 

@@ -857,6 +857,167 @@ export async function registerRoutes(
     }
   });
 
+  // Admin middleware - checks if user is admin
+  const isAdmin = async (req: any, res: any, next: any) => {
+    if (!req.isAuthenticated()) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
+    const user = req.user as any;
+    const userId = user.claims.sub;
+    const isAdminUser = await storage.isUserAdmin(userId);
+    if (!isAdminUser) {
+      return res.status(403).json({ message: "Forbidden: Admin access required" });
+    }
+    next();
+  };
+
+  // Admin: Get all projects (including pending)
+  app.get("/api/admin/projects", isAdmin, async (req, res) => {
+    try {
+      const allProjects = await storage.getAllProjects();
+      const projectsWithDetails = await Promise.all(
+        allProjects.map(async (project) => {
+          const isVerified = await storage.isCreatorVerified(project.creatorId);
+          const verification = await storage.getCreatorVerificationByUserId(project.creatorId);
+          return { 
+            ...project, 
+            creatorVerified: isVerified,
+            creatorVerification: verification
+          };
+        })
+      );
+      res.json(projectsWithDetails);
+    } catch (err) {
+      console.error("Admin get projects error:", err);
+      res.status(500).json({ message: "Failed to get projects" });
+    }
+  });
+
+  // Admin: Approve project
+  app.post("/api/admin/projects/:id/approve", isAdmin, async (req, res) => {
+    try {
+      const projectId = Number(req.params.id);
+      const project = await storage.approveProject(projectId);
+      if (!project) {
+        return res.status(404).json({ message: "Project not found" });
+      }
+      res.json({ success: true, project });
+    } catch (err) {
+      console.error("Admin approve project error:", err);
+      res.status(500).json({ message: "Failed to approve project" });
+    }
+  });
+
+  // Admin: Reject project
+  app.post("/api/admin/projects/:id/reject", isAdmin, async (req, res) => {
+    try {
+      const projectId = Number(req.params.id);
+      const project = await storage.rejectProject(projectId);
+      if (!project) {
+        return res.status(404).json({ message: "Project not found" });
+      }
+      res.json({ success: true, project });
+    } catch (err) {
+      console.error("Admin reject project error:", err);
+      res.status(500).json({ message: "Failed to reject project" });
+    }
+  });
+
+  // Admin: Flag project
+  app.post("/api/admin/projects/:id/flag", isAdmin, async (req, res) => {
+    try {
+      const projectId = Number(req.params.id);
+      const { reason } = req.body;
+      if (!reason) {
+        return res.status(400).json({ message: "Reason is required" });
+      }
+      const project = await storage.flagProject(projectId, reason);
+      if (!project) {
+        return res.status(404).json({ message: "Project not found" });
+      }
+      res.json({ success: true, project });
+    } catch (err) {
+      console.error("Admin flag project error:", err);
+      res.status(500).json({ message: "Failed to flag project" });
+    }
+  });
+
+  // Admin: Unflag project
+  app.post("/api/admin/projects/:id/unflag", isAdmin, async (req, res) => {
+    try {
+      const projectId = Number(req.params.id);
+      const project = await storage.unflagProject(projectId);
+      if (!project) {
+        return res.status(404).json({ message: "Project not found" });
+      }
+      res.json({ success: true, project });
+    } catch (err) {
+      console.error("Admin unflag project error:", err);
+      res.status(500).json({ message: "Failed to unflag project" });
+    }
+  });
+
+  // Admin: Pause project
+  app.post("/api/admin/projects/:id/pause", isAdmin, async (req, res) => {
+    try {
+      const projectId = Number(req.params.id);
+      const { reason } = req.body;
+      if (!reason) {
+        return res.status(400).json({ message: "Reason is required" });
+      }
+      const project = await storage.pauseProject(projectId, reason);
+      if (!project) {
+        return res.status(404).json({ message: "Project not found" });
+      }
+      res.json({ success: true, project });
+    } catch (err) {
+      console.error("Admin pause project error:", err);
+      res.status(500).json({ message: "Failed to pause project" });
+    }
+  });
+
+  // Admin: Unpause project
+  app.post("/api/admin/projects/:id/unpause", isAdmin, async (req, res) => {
+    try {
+      const projectId = Number(req.params.id);
+      const project = await storage.unpauseProject(projectId);
+      if (!project) {
+        return res.status(404).json({ message: "Project not found" });
+      }
+      res.json({ success: true, project });
+    } catch (err) {
+      console.error("Admin unpause project error:", err);
+      res.status(500).json({ message: "Failed to unpause project" });
+    }
+  });
+
+  // Admin: Get creator verification details
+  app.get("/api/admin/verification/:userId", isAdmin, async (req, res) => {
+    try {
+      const verification = await storage.getCreatorVerificationByUserId(req.params.userId);
+      if (!verification) {
+        return res.status(404).json({ message: "Verification not found" });
+      }
+      res.json(verification);
+    } catch (err) {
+      console.error("Admin get verification error:", err);
+      res.status(500).json({ message: "Failed to get verification details" });
+    }
+  });
+
+  // Check if current user is admin
+  app.get("/api/admin/check", isAuthenticated, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const userId = user.claims.sub;
+      const isAdminUser = await storage.isUserAdmin(userId);
+      res.json({ isAdmin: isAdminUser });
+    } catch (err) {
+      console.error("Admin check error:", err);
+      res.status(500).json({ message: "Failed to check admin status" });
+    }
+  });
+
   return httpServer;
 }
 
