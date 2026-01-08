@@ -12,6 +12,23 @@ import { users } from "./models/auth";
 export const PROJECT_STATUSES = ["pending_approval", "active", "completed", "cancelled"] as const;
 export type ProjectStatus = typeof PROJECT_STATUSES[number];
 
+// Funding state for escrow logic:
+// funding -> succeeded_hold -> ready_for_payout -> paid_out
+// funding -> failed_refund_pending -> failed_refunded
+export const FUNDING_STATES = [
+  "funding",              // Campaign is live, accepting pledges
+  "succeeded_hold",       // Goal reached, funds held for X days
+  "ready_for_payout",     // Hold period complete, eligible for payout
+  "paid_out",             // Creator has been paid
+  "failed_refund_pending", // Deadline passed without goal, refunds pending
+  "failed_refunded",      // All refunds processed
+] as const;
+export type FundingState = typeof FUNDING_STATES[number];
+
+// Refund status for individual payment transactions
+export const REFUND_STATUSES = ["none", "pending", "processing", "refunded", "failed"] as const;
+export type RefundStatus = typeof REFUND_STATUSES[number];
+
 // Reward fulfillment status: pending -> in_progress -> delivered
 export const REWARD_STATUSES = ["pending", "in_progress", "delivered"] as const;
 export type RewardStatus = typeof REWARD_STATUSES[number];
@@ -26,6 +43,8 @@ export const projects = pgTable("projects", {
   currentAmount: numeric("current_amount").default("0").notNull(),
   category: text("category").notNull(), // e.g. "Tech", "Film", "Social"
   status: text("status").default("pending_approval").notNull(), // pending_approval, active, completed, cancelled
+  fundingState: text("funding_state").default("funding").notNull(), // Escrow state machine
+  holdReleaseAt: timestamp("hold_release_at"), // When funds become eligible for payout (deadline + hold days)
   deadline: timestamp("deadline").notNull(),
   createdAt: timestamp("created_at").defaultNow(),
 });
@@ -94,6 +113,11 @@ export const paymentTransactions = pgTable("payment_transactions", {
   paymentMethod: text("payment_method"), // upi, card, netbanking, wallet
   errorCode: text("error_code"),
   errorDescription: text("error_description"),
+  // Refund tracking for escrow
+  refundStatus: text("refund_status").default("none").notNull(), // none, pending, processing, refunded, failed
+  razorpayRefundId: text("razorpay_refund_id"),
+  refundedAt: timestamp("refunded_at"),
+  refundErrorMessage: text("refund_error_message"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -107,11 +131,43 @@ export const creatorPayouts = pgTable("creator_payouts", {
   projectId: integer("project_id").notNull().references(() => projects.id),
   creatorId: text("creator_id").notNull().references(() => users.id),
   razorpayPayoutId: text("razorpay_payout_id"),
+  razorpayTransferId: text("razorpay_transfer_id"), // For Razorpay Route transfers
   grossAmount: numeric("gross_amount").notNull(), // Total raised
   platformFee: numeric("platform_fee").notNull(), // 5% platform fee
   gstAmount: numeric("gst_amount").notNull(), // 18% GST on platform fee
   netAmount: numeric("net_amount").notNull(), // Amount to creator
   status: text("status").default("pending").notNull(),
+  eligibleAt: timestamp("eligible_at"), // When payout becomes eligible (after hold period)
+  processedAt: timestamp("processed_at"),
+  errorMessage: text("error_message"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Funding Events - audit log for compliance and debugging
+export const FUNDING_EVENT_TYPES = [
+  "campaign_started",
+  "deadline_reached",
+  "goal_met",
+  "goal_not_met",
+  "hold_started",
+  "hold_released",
+  "refund_initiated",
+  "refund_completed",
+  "refund_failed",
+  "payout_eligible",
+  "payout_initiated",
+  "payout_completed",
+  "payout_failed",
+] as const;
+export type FundingEventType = typeof FUNDING_EVENT_TYPES[number];
+
+export const fundingEvents = pgTable("funding_events", {
+  id: serial("id").primaryKey(),
+  projectId: integer("project_id").notNull().references(() => projects.id),
+  eventType: text("event_type").notNull(), // From FUNDING_EVENT_TYPES
+  previousState: text("previous_state"), // Previous funding state
+  newState: text("new_state"), // New funding state
+  metadata: text("metadata"), // JSON string with additional details
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -334,6 +390,14 @@ export type PledgeWithDetails = Pledge & {
 // Payment types
 export type PaymentTransaction = typeof paymentTransactions.$inferSelect;
 export type CreatorPayout = typeof creatorPayouts.$inferSelect;
+export type FundingEvent = typeof fundingEvents.$inferSelect;
+
+// Insert schema for funding events
+export const insertFundingEventSchema = createInsertSchema(fundingEvents).omit({
+  id: true,
+  createdAt: true,
+});
+export type InsertFundingEvent = z.infer<typeof insertFundingEventSchema>;
 
 // Razorpay order creation request
 export const createPaymentOrderSchema = z.object({
