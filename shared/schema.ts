@@ -46,6 +46,10 @@ export const projects = pgTable("projects", {
   fundingState: text("funding_state").default("funding").notNull(), // Escrow state machine
   holdReleaseAt: timestamp("hold_release_at"), // When funds become eligible for payout (deadline + hold days)
   deadline: timestamp("deadline").notNull(),
+  isFlagged: boolean("is_flagged").default(false).notNull(), // Admin flag for suspicious campaigns
+  flagReason: text("flag_reason"), // Reason for flagging
+  isPaused: boolean("is_paused").default(false).notNull(), // Admin can pause campaign
+  pauseReason: text("pause_reason"), // Reason for pausing
   createdAt: timestamp("created_at").defaultNow(),
 });
 
