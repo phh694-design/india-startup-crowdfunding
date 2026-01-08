@@ -1,7 +1,7 @@
 import { db } from "./db";
 import {
   users, projects, pledges, creatorVerifications, rewardTiers, projectUpdates, projectComments,
-  paymentTransactions, creatorPayouts,
+  paymentTransactions, creatorPayouts, fundingEvents,
   type User,
   type Project, type InsertProject,
   type Pledge, type InsertPledge,
@@ -10,9 +10,10 @@ import {
   type PledgeWithDetails,
   type ProjectUpdate, type InsertProjectUpdate,
   type ProjectComment, type InsertProjectComment,
-  type PaymentTransaction, type CreatorPayout,
+  type PaymentTransaction, type CreatorPayout, type FundingEvent, type InsertFundingEvent,
+  type FundingState,
 } from "@shared/schema";
-import { eq, like, desc, sql, and, isNull } from "drizzle-orm";
+import { eq, like, desc, sql, and, isNull, lte } from "drizzle-orm";
 // Re-export auth storage for the auth module
 export { authStorage, type IAuthStorage } from "./replit_integrations/auth/storage";
 
@@ -66,6 +67,42 @@ export interface IStorage {
   getPaymentTransactionByOrderId(razorpayOrderId: string): Promise<PaymentTransaction | undefined>;
   updatePaymentTransaction(razorpayOrderId: string, data: Partial<PaymentTransaction>): Promise<PaymentTransaction | undefined>;
   getPaymentTransactionsForProject(projectId: number): Promise<PaymentTransaction[]>;
+  getCapturedTransactionsForProject(projectId: number): Promise<PaymentTransaction[]>;
+
+  // Escrow / Funding State Management
+  updateProjectFundingState(projectId: number, fundingState: FundingState, holdReleaseAt?: Date): Promise<Project | undefined>;
+  getProjectsAtDeadline(): Promise<Project[]>;
+  getProjectsReadyForPayout(): Promise<Project[]>;
+  createFundingEvent(data: InsertFundingEvent): Promise<FundingEvent>;
+  getFundingEvents(projectId: number): Promise<FundingEvent[]>;
+  
+  // Refunds
+  updateTransactionRefundStatus(
+    transactionId: number,
+    refundStatus: string,
+    razorpayRefundId?: string,
+    errorMessage?: string
+  ): Promise<PaymentTransaction | undefined>;
+  
+  // Creator Payouts
+  createCreatorPayout(data: {
+    projectId: number;
+    creatorId: string;
+    grossAmount: string;
+    platformFee: string;
+    gstAmount: string;
+    netAmount: string;
+    eligibleAt: Date;
+  }): Promise<CreatorPayout>;
+  getCreatorPayout(projectId: number): Promise<CreatorPayout | undefined>;
+  updateCreatorPayoutStatus(
+    payoutId: number,
+    status: string,
+    razorpayPayoutId?: string,
+    razorpayTransferId?: string,
+    errorMessage?: string
+  ): Promise<CreatorPayout | undefined>;
+  getPayoutsReadyForProcessing(): Promise<CreatorPayout[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -381,6 +418,153 @@ export class DatabaseStorage implements IStorage {
       .from(paymentTransactions)
       .where(eq(paymentTransactions.projectId, projectId))
       .orderBy(desc(paymentTransactions.createdAt));
+  }
+
+  async getCapturedTransactionsForProject(projectId: number): Promise<PaymentTransaction[]> {
+    return await db
+      .select()
+      .from(paymentTransactions)
+      .where(and(
+        eq(paymentTransactions.projectId, projectId),
+        eq(paymentTransactions.status, "captured")
+      ))
+      .orderBy(desc(paymentTransactions.createdAt));
+  }
+
+  // === ESCROW / FUNDING STATE MANAGEMENT ===
+
+  async updateProjectFundingState(projectId: number, fundingState: FundingState, holdReleaseAt?: Date): Promise<Project | undefined> {
+    const updateData: { fundingState: FundingState; holdReleaseAt?: Date } = { fundingState };
+    if (holdReleaseAt) {
+      updateData.holdReleaseAt = holdReleaseAt;
+    }
+    const [updated] = await db
+      .update(projects)
+      .set(updateData)
+      .where(eq(projects.id, projectId))
+      .returning();
+    return updated;
+  }
+
+  async getProjectsAtDeadline(): Promise<Project[]> {
+    // Get active projects whose deadline has passed and are still in "funding" state
+    const now = new Date();
+    return await db
+      .select()
+      .from(projects)
+      .where(and(
+        eq(projects.status, "active"),
+        eq(projects.fundingState, "funding"),
+        lte(projects.deadline, now)
+      ));
+  }
+
+  async getProjectsReadyForPayout(): Promise<Project[]> {
+    // Get projects in hold that are ready to release (holdReleaseAt has passed)
+    const now = new Date();
+    return await db
+      .select()
+      .from(projects)
+      .where(and(
+        eq(projects.fundingState, "succeeded_hold"),
+        lte(projects.holdReleaseAt, now)
+      ));
+  }
+
+  async createFundingEvent(data: InsertFundingEvent): Promise<FundingEvent> {
+    const [event] = await db.insert(fundingEvents).values(data).returning();
+    return event;
+  }
+
+  async getFundingEvents(projectId: number): Promise<FundingEvent[]> {
+    return await db
+      .select()
+      .from(fundingEvents)
+      .where(eq(fundingEvents.projectId, projectId))
+      .orderBy(desc(fundingEvents.createdAt));
+  }
+
+  // === REFUNDS ===
+
+  async updateTransactionRefundStatus(
+    transactionId: number,
+    refundStatus: string,
+    razorpayRefundId?: string,
+    errorMessage?: string
+  ): Promise<PaymentTransaction | undefined> {
+    const updateData: any = {
+      refundStatus,
+      updatedAt: new Date(),
+    };
+    if (razorpayRefundId) {
+      updateData.razorpayRefundId = razorpayRefundId;
+      updateData.refundedAt = new Date();
+      updateData.status = "refunded";
+    }
+    if (errorMessage) {
+      updateData.refundErrorMessage = errorMessage;
+    }
+    const [updated] = await db
+      .update(paymentTransactions)
+      .set(updateData)
+      .where(eq(paymentTransactions.id, transactionId))
+      .returning();
+    return updated;
+  }
+
+  // === CREATOR PAYOUTS ===
+
+  async createCreatorPayout(data: {
+    projectId: number;
+    creatorId: string;
+    grossAmount: string;
+    platformFee: string;
+    gstAmount: string;
+    netAmount: string;
+    eligibleAt: Date;
+  }): Promise<CreatorPayout> {
+    const [payout] = await db.insert(creatorPayouts).values(data).returning();
+    return payout;
+  }
+
+  async getCreatorPayout(projectId: number): Promise<CreatorPayout | undefined> {
+    const [payout] = await db
+      .select()
+      .from(creatorPayouts)
+      .where(eq(creatorPayouts.projectId, projectId));
+    return payout;
+  }
+
+  async updateCreatorPayoutStatus(
+    payoutId: number,
+    status: string,
+    razorpayPayoutId?: string,
+    razorpayTransferId?: string,
+    errorMessage?: string
+  ): Promise<CreatorPayout | undefined> {
+    const updateData: any = { status };
+    if (razorpayPayoutId) updateData.razorpayPayoutId = razorpayPayoutId;
+    if (razorpayTransferId) updateData.razorpayTransferId = razorpayTransferId;
+    if (errorMessage) updateData.errorMessage = errorMessage;
+    if (status === "processed") updateData.processedAt = new Date();
+    
+    const [updated] = await db
+      .update(creatorPayouts)
+      .set(updateData)
+      .where(eq(creatorPayouts.id, payoutId))
+      .returning();
+    return updated;
+  }
+
+  async getPayoutsReadyForProcessing(): Promise<CreatorPayout[]> {
+    const now = new Date();
+    return await db
+      .select()
+      .from(creatorPayouts)
+      .where(and(
+        eq(creatorPayouts.status, "pending"),
+        lte(creatorPayouts.eligibleAt, now)
+      ));
   }
 }
 
